@@ -117,14 +117,6 @@ function SpendingRecap({ summary }: { summary: SpendingSummary }) {
           <Delta spent={summary.spent} budget={summary.budget} />
         </dd>
       </div>
-      {lines.map((line) => (
-        <div className="figure-row" key={line.category.id}>
-          <dt>{line.category.name}</dt>
-          <dd>
-            <Delta spent={line.year?.spent ?? line.spent} budget={line.year?.budget ?? line.budget} over={line.over} />
-          </dd>
-        </div>
-      ))}
       {/* Ce qui a été payé du compte pour les dépenses à épargner : à rapatrier de l'épargne. */}
       {summary.fromSavings.total > 0.005 && (
         <div className="figure-row spend-recap-savings">
@@ -135,6 +127,14 @@ function SpendingRecap({ summary }: { summary: SpendingSummary }) {
           <dd className="numeric">{formatEuro(summary.fromSavings.total)}</dd>
         </div>
       )}
+      {lines.map((line) => (
+        <div className="figure-row" key={line.category.id}>
+          <dt>{line.category.name}</dt>
+          <dd>
+            <Delta spent={line.year?.spent ?? line.spent} budget={line.year?.budget ?? line.budget} over={line.over} />
+          </dd>
+        </div>
+      ))}
       {summary.unplanned.length > 0 && (
         <div className="figure-row">
           <dt>Imprévus</dt>
