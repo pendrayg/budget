@@ -382,14 +382,32 @@ describe('une opération répartie entre plusieurs dépenses', () => {
     expect(lines.find((l) => l.category.id === cantine)?.spent).toBe(90)
     expect(lines.find((l) => l.category.id === courses)?.spent).toBe(60)
     expect(spendingSummary(state, '2026-11').unsorted).toHaveLength(0)
-    // Le mois suivant, le même prélèvement à un autre montant : réparti dans les mêmes proportions.
-    state = importStatement(state, [{ date: '2026-12-05', label: 'PRLV SEPA MAIRIE ECOLES', amount: 100 }], 't2').state
+    // Le mois suivant, le même prélèvement au même montant : réparti pareil.
+    state = importStatement(state, [{ date: '2026-12-05', label: 'PRLV SEPA MAIRIE ECOLES', amount: 150 }], 't2').state
     expect(state.transactions.at(-1)!.splits).toEqual([
-      { categoryId: cantine, amount: 60 },
-      { categoryId: courses, amount: 40 },
+      { categoryId: cantine, amount: 90 },
+      { categoryId: courses, amount: 60 },
     ])
     // L'assainissement garde les parts.
     expect(sanitizeState(state).transactions.map((t) => t.splits)).toEqual(state.transactions.map((t) => t.splits))
+  })
+
+  it('ne s’apprend qu’à son montant : un autre prélèvement du même marchand ne se répartit pas', () => {
+    const { cantine, courses } = ids()
+    let state = importStatement(
+      seedState(),
+      [
+        { date: '2026-11-05', label: 'PRLV SEPA MATMUT ROUEN', amount: 116.77 },
+        { date: '2026-11-05', label: 'PRLV SEPA MATMUT ROUEN', amount: 60.04 },
+      ],
+      't',
+    ).state
+    state = placeTransaction(state, state.transactions.find((t) => t.amount === 116.77)!.id, { splits: [{ categoryId: cantine, amount: 100 }, { categoryId: courses, amount: 16.77 }] }, 't')
+    expect(state.transactions.find((t) => t.amount === 60.04)!.splits).toBeUndefined()
+    // Le mois suivant, le même montant se répartit ; un autre reste à ranger.
+    state = importStatement(state, [{ date: '2026-12-05', label: 'PRLV SEPA MATMUT ROUEN', amount: 116.77 }, { date: '2026-12-05', label: 'PRLV SEPA MATMUT ROUEN', amount: 60.04 }], 't2').state
+    expect(state.transactions.find((t) => t.date === '2026-12-05' && t.amount === 116.77)!.splits).toHaveLength(2)
+    expect(state.transactions.find((t) => t.date === '2026-12-05' && t.amount === 60.04)!.splits).toBeUndefined()
   })
 
   it('ramène des parts à un autre montant, l’arrondi sur la dernière', () => {

@@ -251,7 +251,9 @@ export function placeTransaction(state: State, transactionId: string, placement:
   const target = state.transactions.find((t) => t.id === transactionId)
   if (!target) return state
   if (!placement || 'unplanned' in placement) return { ...state, transactions: state.transactions.map((t) => (t.id === transactionId ? place(t, placement, now, true) : t)) }
-  const keys = ruleKeys(target)
+  // Une répartition ne vaut que pour CE montant (un prélèvement Matmut pour trois contrats ; un
+  // autre, du même assureur, est un autre contrat) : elle ne s'apprend qu'au marchand à ce montant.
+  const keys = 'splits' in placement ? ruleKeys(target).filter((key) => key.includes('|')) : ruleKeys(target)
   const merchant = merchantOf(target)
   const rules = [...state.rules.filter((rule) => !keys.includes(rule.key)), ...keys.map((key) => ruleFor(placement, key, now))]
   const byKey = new Map(rules.map((rule) => [rule.key, rule]))

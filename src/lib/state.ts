@@ -403,7 +403,9 @@ function rules(value: unknown, categoryIds: Set<string>): MatchRule[] {
     if (item.ignored === true) result.push({ key: item.key, ignored: true, updatedAt: stamp(item.updatedAt) })
     else if (item.saving === true) result.push({ key: item.key, saving: true, updatedAt: stamp(item.updatedAt) })
     else if (typeof item.categoryId === 'string' && categoryIds.has(item.categoryId)) result.push({ key: item.key, categoryId: item.categoryId, updatedAt: stamp(item.updatedAt) })
-    else if (splits(item.splits, categoryIds).length > 1) result.push({ key: item.key, splits: splits(item.splits, categoryIds), updatedAt: stamp(item.updatedAt) })
+    // Une répartition ne s'apprend qu'au marchand À UN MONTANT (« MARCHAND|11677 ») : apprise au
+    // marchand seul, elle répartirait ses autres prélèvements, d'autres contrats.
+    else if (item.key.includes('|') && splits(item.splits, categoryIds).length > 1) result.push({ key: item.key, splits: splits(item.splits, categoryIds), updatedAt: stamp(item.updatedAt) })
     else continue
     seen.add(item.key)
   }

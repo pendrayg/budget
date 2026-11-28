@@ -272,3 +272,13 @@ describe('de une à quatre personnes', () => {
     }
   })
 })
+
+describe('règles d’une opération répartie', () => {
+  it('ne gardent une répartition qu’au marchand à un montant', () => {
+    const seed = seedState()
+    const [a, b] = seed.categories
+    const parts = [{ categoryId: a.id, amount: 1 }, { categoryId: b.id, amount: 2 }]
+    const clean = sanitizeState({ ...seed, rules: [{ key: 'MATMUT|11677', splits: parts, updatedAt: 't' }, { key: 'MATMUT', splits: parts, updatedAt: 't' }] })
+    expect(clean.rules.map((rule) => rule.key)).toEqual(['MATMUT|11677'])
+  })
+})

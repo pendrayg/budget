@@ -199,7 +199,8 @@ plusieurs (la cantine et le périscolaire, trois contrats d'un même assureur), 
 au bas de la feuille. Plusieurs, l'opération se partage au prorata de leur budget du mois (à parts
 égales si l'une n'en a pas), sans montant à saisir ; chaque dépense compte sa part, et dans la liste
 l'opération porte une icône de partage, ses parts dans le libellé de son bouton. Le marchand
-l'apprend aussi : revenu à un autre montant, il se partage dans les mêmes proportions. Imprévu,
+l'apprend, **à ce montant seulement** : le même prélèvement le mois suivant se partage pareil, un
+autre montant du même marchand (un autre contrat) reste à ranger. Imprévu,
 versement épargne, « pas une dépense » et « à ranger » se choisissent, eux, d'un appui.
 
 Ranger une opération dans une dépense **apprend son marchand** — le libellé sans la date
