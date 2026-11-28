@@ -181,8 +181,9 @@ ce qui le dépasse (cf. plus haut). Dans
 un mois déplié, sous ses revenus, ses dépenses s'ouvrent sur un **récap** : le total du mois face
 au budget (en vert en deçà, en rouge au-delà, « = » pile dessus), puis chaque **dépense qui a eu
 des opérations ce mois-ci**, par ordre alphabétique, et son écart — au mois pour une courante
-(« Courses +340,76 € » en rouge), en enveloppe sur sa période pour une à épargner —, puis les
-imprévus. Viennent ensuite les opérations, en **simple liste**, une par ligne (un libellé
+(« Courses +340,76 € » en rouge), en enveloppe sur sa période pour une à épargner —, puis **à sortir de l'épargne** — ce qui a été payé du compte ce
+mois-ci pour les dépenses à épargner (net de leurs remboursements), dépense par dépense : ce qu'il
+faut rapatrier de l'épargne —, puis les imprévus. Viennent ensuite les opérations, en **simple liste**, une par ligne (un libellé
 trop long se coupe d'une ellipse), la plus récente en haut — celles du compte, et celles d'autres comptes rangées dans une dépense de ce
 budget —, sans regroupement par catégorie. Une opération **à ranger** est en **rouge** ; un
 **imprévu** a son montant en rouge, en **vert** si c'est un crédit (un crédit s'écrit « +30,00 € »).

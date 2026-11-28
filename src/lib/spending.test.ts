@@ -453,3 +453,21 @@ describe('un marchand ambigu', () => {
     expect(state.transactions.at(-1)!.categoryId).toBe(a)
   })
 })
+
+describe('à sortir de l’épargne', () => {
+  it('additionne les paiements du mois des dépenses à épargner, pas le courant', () => {
+    let state = importStatement(
+      seedState(),
+      [
+        { date: '2026-10-15', label: 'PRLV SEPA DGFIP IMPOT FONCIER', amount: 1200 },
+        { date: '2026-10-16', label: 'CARTE SUPERMARCHE', amount: 80 },
+      ],
+      't',
+    ).state
+    state = placeTransaction(state, state.transactions.find((t) => t.amount === 1200)!.id, { categoryId: idOf('Taxe foncière') }, 't')
+    state = placeTransaction(state, state.transactions.find((t) => t.amount === 80)!.id, { categoryId: idOf('Courses') }, 't')
+    const { fromSavings } = spendingSummary(state, '2026-10')
+    expect(fromSavings.total).toBe(1200)
+    expect(fromSavings.lines.map((line) => line.category.id)).toEqual([idOf('Taxe foncière')])
+  })
+})

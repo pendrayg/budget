@@ -355,6 +355,9 @@ export interface SpendingSummary {
   ignored: Transaction[]
   /** Du compte, rangées dans une dépense d'un autre budget (le foyer, une personne) : elles comptent là-bas. */
   elsewhere: Transaction[]
+  /** Ce qu'il faut rapatrier de l'épargne : les paiements du mois des dépenses à épargner (net de
+   *  leurs remboursements), chacune avec le sien — elles sont payées du compte, l'épargne les couvre. */
+  fromSavings: { total: number; lines: { category: Category; amount: number }[] }
 }
 
 const byDate = (a: Transaction, b: Transaction) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label)
@@ -530,6 +533,11 @@ export function spendingSummary(state: State, month: Month, scope: Scope = null)
     unsorted: transactions.filter((t) => !placed(t)),
     ignored: transactions.filter((t) => t.ignored === true),
     elsewhere: transactions.filter((t) => placed(t) && shares(t).some((part) => !here.has(part.categoryId))),
+    fromSavings: (() => {
+      // Les dépenses à épargner (pas un projet payé chaque mois, courant) payées ce mois-ci.
+      const paid = saveLines.filter((line) => line.year && Math.abs(line.spent) > 0.005).map((line) => ({ category: line.category, amount: line.spent }))
+      return { total: sum(paid.map((line) => line.amount)), lines: paid }
+    })(),
   }
 }
 

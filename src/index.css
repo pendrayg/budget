@@ -1142,6 +1142,12 @@ body,
   min-width: 0;
 }
 
+/* « À sortir de l'épargne » : le détail par dépense sous le libellé. */
+.spend-recap-savings dt small {
+  display: block;
+  font-size: 13px;
+}
+
 /* Une opération sur UNE ligne : le libellé trop long se coupe d'une ellipse. */
 .spending-month .tx-label {
   overflow: hidden;

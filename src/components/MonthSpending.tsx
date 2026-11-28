@@ -125,6 +125,16 @@ function SpendingRecap({ summary }: { summary: SpendingSummary }) {
           </dd>
         </div>
       ))}
+      {/* Ce qui a été payé du compte pour les dépenses à épargner : à rapatrier de l'épargne. */}
+      {summary.fromSavings.total > 0.005 && (
+        <div className="figure-row spend-recap-savings">
+          <dt>
+            À sortir de l’épargne
+            <small className="muted">{summary.fromSavings.lines.map((line) => `${line.category.name} ${formatEuro(line.amount)}`).join(' · ')}</small>
+          </dt>
+          <dd className="numeric">{formatEuro(summary.fromSavings.total)}</dd>
+        </div>
+      )}
       {summary.unplanned.length > 0 && (
         <div className="figure-row">
           <dt>Imprévus</dt>
