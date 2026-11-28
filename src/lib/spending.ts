@@ -104,15 +104,30 @@ export function placeableAt(state: State, categoryId: string, date: string): boo
   return budgetAt(state, categoryId, date.slice(0, 7))?.amount.kind !== 'none'
 }
 
+/** Où range une règle, pour comparer deux règles. */
+const destination = (rule: MatchRule) =>
+  rule.ignored ? 'ignored' : rule.saving ? 'saving' : rule.categoryId ? `c:${rule.categoryId}` : rule.splits ? `s:${rule.splits.map((part) => part.categoryId).sort().join('+')}` : ''
+
+/** Un marchand dont les montants appris vont à des endroits différents : son montant seul le dit, pas son nom. */
+function ambiguous(merchant: string, rules: Map<string, MatchRule>): boolean {
+  const places = new Set<string>()
+  for (const [key, rule] of rules) if (key.startsWith(`${merchant}|`)) places.add(destination(rule))
+  return places.size > 1
+}
+
 /**
  * Où une opération se range d'après ce qu'on a appris. Une règle vers une dépense qui n'est plus
  * budgétée ce mois-là ne range rien. Le marchand AU MÊME MONTANT d'abord (hors
  * carte, cf. `ruleKeys`) : deux prélèvements d'un même assureur (la maison, la voiture) se
- * distinguent par leur montant ; puis le marchand seul, pour un montant nouveau. Un versement reçu par virement est écarté d'office :
- * c'est l'un de nous qui alimente le compte.
+ * distinguent par leur montant ; puis le marchand seul, pour un montant nouveau — sauf si le
+ * marchand est AMBIGU : ses montants connus vont à des endroits différents (toutes les assurances
+ * chez un même assureur), un montant nouveau ne dit pas lequel, il reste à ranger. Un versement
+ * reçu par virement est écarté d'office : c'est l'un de nous qui alimente le compte.
  */
 function placementOf(state: State, transaction: Pick<Transaction, 'date' | 'label' | 'detail' | 'amount' | 'owner'>, rules: Map<string, MatchRule>): Placement {
-  for (const key of ruleKeys(transaction)) {
+  const keys = ruleKeys(transaction)
+  for (const key of keys) {
+    if (key === keys.at(-1) && keys.length > 1 && ambiguous(key, rules)) break
     const rule = rules.get(key)
     if (rule?.ignored) return { ignored: true }
     if (rule?.saving) return { saving: true }

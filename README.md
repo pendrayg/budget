@@ -207,7 +207,10 @@ Ranger une opération dans une dépense **apprend son marchand** — le libellé
 d'achat, la carte ni les numéros (« SUPERMARCHE DU PORT », « OPERATEUR MOBILE ») ; un virement garde sa
 ligne de détail (« Prêt immobilier maison ») — : les autres opérations à ranger du même marchand
 suivent aussitôt, et celles des relevés suivants se rangent seules. Deux prélèvements d'un même
-marchand se distinguent par leur montant (l'assurance de la maison, celle de la voiture) ; un
+marchand se distinguent par leur montant (l'assurance de la maison, celle de la voiture). Un
+montant nouveau suit le marchand seul — sauf si le marchand est **ambigu** : ses montants connus
+vont à des dépenses différentes (toutes les assurances chez un même assureur), et le nouveau
+montant reste à ranger plutôt que de tomber dans la dernière. Un
 paiement par carte, dont le montant change à chaque passage, ne s'apprend qu'au marchand.
 **Corriger** un rangement réapprend le marchand : ses opérations que l'ancienne règle avait
 rangées au même endroit suivent la correction, sauf celles qu'on y a rangées soi-même (l'autre

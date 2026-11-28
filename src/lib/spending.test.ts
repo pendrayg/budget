@@ -418,3 +418,38 @@ describe('une opération répartie entre plusieurs dépenses', () => {
     ])
   })
 })
+
+describe('un marchand ambigu', () => {
+  it('ne range un montant nouveau nulle part quand ses montants connus vont à des dépenses différentes', () => {
+    const [a, b] = [idOf('Courses'), idOf('Cantine')]
+    let state = importStatement(
+      seedState(),
+      [
+        { date: '2026-10-05', label: 'PRLV SEPA MATMUT ROUEN', amount: 116.77 },
+        { date: '2026-10-05', label: 'PRLV SEPA MATMUT ROUEN', amount: 60.04 },
+      ],
+      't',
+    ).state
+    state = placeTransaction(state, state.transactions.find((t) => t.amount === 116.77)!.id, { categoryId: a }, 't')
+    state = placeTransaction(state, state.transactions.find((t) => t.amount === 60.04)!.id, { categoryId: b }, 't')
+    state = importStatement(
+      state,
+      [
+        { date: '2026-11-05', label: 'PRLV SEPA MATMUT ROUEN', amount: 116.77 },
+        { date: '2026-11-05', label: 'PRLV SEPA MATMUT ROUEN', amount: 72.1 },
+      ],
+      't2',
+    ).state
+    const nov = (amount: number) => state.transactions.find((t) => t.date === '2026-11-05' && t.amount === amount)!
+    expect(nov(116.77).categoryId).toBe(a)
+    expect(nov(72.1).categoryId).toBeUndefined()
+  })
+
+  it('range un montant nouveau quand tous ses montants vont au même endroit', () => {
+    const a = idOf('Courses')
+    let state = importStatement(seedState(), [{ date: '2026-10-05', label: 'PRLV SEPA EDF', amount: 80 }], 't').state
+    state = placeTransaction(state, state.transactions[0].id, { categoryId: a }, 't')
+    state = importStatement(state, [{ date: '2026-11-05', label: 'PRLV SEPA EDF', amount: 95 }], 't2').state
+    expect(state.transactions.at(-1)!.categoryId).toBe(a)
+  })
+})
