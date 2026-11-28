@@ -162,14 +162,74 @@ export function regroupProject(state: State, projectId: string, month: Month, no
   const fitting = state.groups.filter((group) => inScope(group, current.owner ?? null) && fitsPayment(group, project))
   const target = fitting.find((group) => group.splitKeyId === current.splitKeyId) ?? fitting[0]
   if (!target) return state
-  const id = project.budget.categoryId
-  const here = budgetAt(state, id, month)
+  return moveExpenseGroup(state, project.budget.categoryId, target, month, now)
+}
+
+/** Passe une dépense dans une autre catégorie à partir de `month` : ses versions de ce mois et d'après y vont, les mois d'avant restent. */
+function moveExpenseGroup(state: State, categoryId: string, target: BudgetGroup, month: Month, now: string): State {
+  const here = budgetAt(state, categoryId, month)
   let next: State = {
     ...state,
-    budgets: state.budgets.map((v) => (v.categoryId === id && v.from >= month ? { ...v, groupId: target.id, splitKeyId: target.splitKeyId, save: target.save, updatedAt: now } : v)),
+    budgets: state.budgets.map((v) => (v.categoryId === categoryId && v.from >= month ? { ...v, groupId: target.id, splitKeyId: target.splitKeyId, save: target.save, updatedAt: now } : v)),
   }
   if (here && here.from < month) next = upsertVersion(next, { ...here, from: month, groupId: target.id, splitKeyId: target.splitKeyId, save: target.save, updatedAt: now })
   return next
+}
+
+/** Une dépense au TOTAL, entre deux dates (cf. `budgetExpenseTotal`). */
+export interface DatedExpense {
+  categoryId: string
+  name: string
+  icon?: CategoryIcon
+  total: number
+  start?: Month
+  end: Month
+  payment?: 'monthly'
+  groupId: string
+}
+
+/**
+ * Une dépense du budget au TOTAL : un montant à répartir de sa date de début (sinon ce mois-ci) à
+ * sa date de fin, payé chaque mois ou à l'échéance. C'est un projet sous le capot (cf. plus haut) :
+ * celui de la dépense, créé s'il n'existe pas, dont la mensualité se recale à partir de `month`
+ * sur ce qui reste à payer. La dépense naît si elle n'existe pas, dans la catégorie `groupId` ; si
+ * elle change de catégorie, elle y passe à partir de `month`. Les lignes d'un projet venu des
+ * envies restent tant que leur total ne change pas.
+ */
+export function budgetExpenseTotal(state: State, expense: DatedExpense, month: Month, now: string): State {
+  const group = state.groups.find((g) => g.id === expense.groupId)
+  if (!group) return state
+  let next = state
+  const exists = next.categories.some((c) => c.id === expense.categoryId)
+  if (!exists) next = addCategory(next, { id: expense.categoryId, name: expense.name, ...(expense.icon ? { icon: expense.icon } : {}), updatedAt: now }, version(expense.categoryId, month, group, { kind: 'none' }, now))
+  else {
+    next = editCategory(next, expense.categoryId, { name: expense.name, icon: expense.icon }, now)
+    const current = budgetAt(next, expense.categoryId, month) ?? versionsOf(next, expense.categoryId).at(-1)
+    if (!current) next = upsertVersion(next, version(expense.categoryId, month, group, { kind: 'none' }, now))
+    else if (current.groupId !== group.id || versionsOf(next, expense.categoryId).some((v) => v.from > month && v.groupId !== group.id)) next = moveExpenseGroup(next, expense.categoryId, group, month, now)
+  }
+  const previous = next.projects.find((p) => p.budget?.categoryId === expense.categoryId)
+  const items = previous && Math.abs(projectTotal(previous) - expense.total) < 0.005 ? previous.items : [{ id: `${expense.categoryId}-total`, label: '', amount: expense.total }]
+  const owner = group.owner
+  const project: Project = {
+    id: previous?.id ?? `${scopePrefix(owner ?? null)}${expense.categoryId}-projet`,
+    name: expense.name,
+    ...(expense.icon ? { icon: expense.icon } : {}),
+    items,
+    target: expense.end,
+    ...(expense.start ? { start: expense.start } : {}),
+    ...(expense.payment ? { payment: expense.payment } : {}),
+    budget: { categoryId: expense.categoryId },
+    ...(owner ? { owner } : {}),
+    updatedAt: now,
+  }
+  next = { ...next, projects: [...next.projects.filter((p) => p.id !== project.id), project] }
+  return syncProjectBudget(next, project.id, month, now)
+}
+
+/** Une dépense au total qui redevient une dépense comme une autre : son projet s'en va, son histoire reste. */
+export function unlinkExpenseTotal(state: State, categoryId: string): State {
+  return { ...state, projects: state.projects.filter((p) => p.budget?.categoryId !== categoryId) }
 }
 
 /** Arrête d'épargner un projet à partir de `month`. Sa dépense garde son histoire, le lien reste. */

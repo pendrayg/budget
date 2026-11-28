@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { budgetAt } from './budget'
 import { seedState } from './fixtures'
-import { activateProject, deleteProject, isProjectSaving, projectCategoryIds, projectSaved, regroupProject, savingStart, stopProject, syncProjectBudget } from './projects'
+import { activateProject, budgetExpenseTotal, deleteProject, isProjectSaving, projectCategoryIds, projectSaved, regroupProject, savingStart, stopProject, syncProjectBudget, unlinkExpenseTotal } from './projects'
 import { addGroup } from './budget'
 import { importStatement, placeableAt, placeTransaction, spendingSummary } from './spending'
 import { sanitizeState } from './state'
@@ -246,5 +246,29 @@ describe('date de début d’un projet', () => {
 
   it('se garde à l’assainissement', () => {
     expect(sanitizeState(starting(withProject(), '2027-01')).projects.find((p) => p.id === 'nas')?.start).toBe('2027-01')
+  })
+})
+
+describe('une dépense au total, entre deux dates', () => {
+  it('naît avec son projet et se répartit jusqu’à sa fin ; se recale quand le total change', () => {
+    let state = budgetExpenseTotal(seedState(), { categoryId: 'impots', name: 'Regul impots', total: 1158, start: '2026-09', end: '2026-12', payment: 'monthly', groupId: SAVE }, '2026-09', T)
+    const project = state.projects.find((p) => p.budget?.categoryId === 'impots')!
+    expect(project).toMatchObject({ name: 'Regul impots', target: '2026-12', start: '2026-09', payment: 'monthly' })
+    expect(budgetAt(state, 'impots', '2026-10')?.amount).toEqual({ kind: 'monthly', value: 289.5 })
+    expect(budgetAt(state, 'impots', '2027-01')?.amount).toEqual({ kind: 'none' })
+    // Le total change en novembre : la mensualité se recale sur ce qui reste.
+    state = budgetExpenseTotal(state, { categoryId: 'impots', name: 'Regul impots', total: 1200, start: '2026-09', end: '2026-12', payment: 'monthly', groupId: SAVE }, '2026-11', T)
+    expect(state.projects.filter((p) => p.budget?.categoryId === 'impots')).toHaveLength(1)
+    expect(budgetAt(state, 'impots', '2026-11')?.amount.kind).toBe('monthly')
+    // Redevenue une dépense comme une autre : plus de projet.
+    expect(unlinkExpenseTotal(state, 'impots').projects.some((p) => p.budget?.categoryId === 'impots')).toBe(false)
+  })
+
+  it('change de catégorie à partir du mois, les mois d’avant restent', () => {
+    let state = budgetExpenseTotal(seedState(), { categoryId: 'ski', name: 'Ski', total: 400, end: '2027-01', groupId: SAVE }, '2026-10', T)
+    const current = state.groups.find((g) => !g.save && !g.owner)!
+    state = budgetExpenseTotal(state, { categoryId: 'ski', name: 'Ski', total: 400, end: '2027-01', groupId: current.id }, '2026-12', T)
+    expect(budgetAt(state, 'ski', '2026-11')?.groupId).toBe(SAVE)
+    expect(budgetAt(state, 'ski', '2026-12')?.groupId).toBe(current.id)
   })
 })

@@ -4,17 +4,26 @@ import { monthlyAmount, PERIOD_LABELS, PERIOD_SHORT } from '../lib/amount'
 import { scheduledDays, scheduleWarning, SCHOOL_ZONES, WEEKDAY_NAMES, WEEKDAY_SHORT, WEEKDAYS } from '../lib/calendar'
 import { addCategory, budgetAt, deleteCategory, editCategory, moveCategory, removeVersion, upsertVersion, versionMonthly, versionsOf } from '../lib/budget'
 import { createId, formatEuro, nowIso } from '../lib/format'
-import { monthLabel } from '../lib/month'
-import { projectCategoryIds } from '../lib/projects'
+import { addMonths, monthLabel } from '../lib/month'
+import { budgetExpenseTotal, projectCategoryIds, projectMonthly, projectSaved, projectTotal, unlinkExpenseTotal } from '../lib/projects'
 import { scopePrefix, type Scope } from '../lib/scope'
 import { sortedGroups } from '../lib/summary'
 import type { Amount, CategoryIcon, Month, Period, SchoolZone, State, Weekday } from '../lib/types'
 import CategoryGlyph from './CategoryGlyph'
 import IconPicker from './IconPicker'
+import MonthInput from './MonthInput'
 import NumberField from './NumberField'
 import PeriodButton from './PeriodButton'
 
-type AmountKind = Period | 'items' | 'days'
+type AmountKind = Period | 'items' | 'days' | 'total'
+
+type Payment = 'due' | 'monthly'
+
+/** Un total payé à l'échéance (des vacances : on met de côté, on paie en partant) ou chaque mois (une régularisation d'impôts). */
+const PAYMENTS: FlatSelectorOption<Payment>[] = [
+  { id: 'due', label: 'À l’échéance' },
+  { id: 'monthly', label: 'Mensuel' },
+]
 
 const COMMON = 'common'
 const toScope = (id: string): Scope => (id === COMMON ? null : id)
@@ -46,6 +55,7 @@ const KIND_OPTIONS: FlatSelectorOption<AmountKind>[] = [
   { id: 'biennial', label: PERIOD_SHORT.biennial, ariaLabel: 'Montant sur deux ans' },
   { id: 'items', label: 'Items', ariaLabel: 'Somme d’items' },
   { id: 'days', label: 'Jours', ariaLabel: 'Prix par jour, certains jours de la semaine' },
+  { id: 'total', label: 'Total', ariaLabel: 'Un total, réparti entre deux dates' },
 ]
 
 interface DraftItem {
@@ -70,6 +80,10 @@ interface Draft {
   schoolZone: SchoolZone | null
   /** Vrai : seuls les jours pendant ces vacances comptent ; faux : ils sont retirés. */
   duringSchoolHolidays: boolean
+  /** Pour un total : ses dates, et comment il se paie. */
+  start: Month | ''
+  end: Month | ''
+  payment: Payment
   groupId: string
   note: string
   from: Month
@@ -79,11 +93,16 @@ function draftFrom(state: State, categoryId: string | null, month: Month, groupI
   const category = categoryId ? state.categories.find((c) => c.id === categoryId) : undefined
   const version = categoryId ? budgetAt(state, categoryId, month) ?? versionsOf(state, categoryId).at(-1) : undefined
   const amount: Amount = version?.amount ?? { kind: 'monthly', value: 0 }
+  // Une dépense au total : celle d'un projet, dont elle reprend le total, les dates et le paiement.
+  const project = categoryId ? state.projects.find((p) => p.budget?.categoryId === categoryId) : undefined
   return {
     name: category?.name ?? '',
     icon: category?.icon,
-    kind: amount.kind === 'none' ? 'monthly' : amount.kind,
-    value: amount.kind === 'items' || amount.kind === 'none' ? null : amount.value,
+    kind: project ? 'total' : amount.kind === 'none' ? 'monthly' : amount.kind,
+    value: project ? projectTotal(project) : amount.kind === 'items' || amount.kind === 'none' ? null : amount.value,
+    start: project?.start ?? '',
+    end: project?.target ?? '',
+    payment: project?.payment ?? 'due',
     items: amount.kind === 'items' ? amount.items.map((item) => ({ id: createId(), label: item.label, amount: item.amount, period: item.period ?? 'monthly' })) : [blankItem()],
     // Par défaut, les jours d'école : du lundi au vendredi, hors jours fériés.
     days: amount.kind === 'days' ? amount.days : [1, 2, 3, 4, 5],
@@ -110,7 +129,7 @@ function toAmount(draft: Draft): Amount {
       ...(draft.schoolZone && draft.duringSchoolHolidays ? { duringSchoolHolidays: true } : {}),
     }
   }
-  return { kind: draft.kind, value: draft.value ?? 0 }
+  return { kind: draft.kind === 'total' ? 'monthly' : draft.kind, value: draft.value ?? 0 }
 }
 
 /**
@@ -145,7 +164,7 @@ export default function CategoryForm({
   const [choosingIcon, setChoosingIcon] = useState(false)
 
   const isNew = categoryId === null
-  const isValid = (d: Draft) => d.name.trim() !== '' && state.groups.some((g) => g.id === d.groupId) && (d.kind === 'items' ? d.items.some((item) => item.amount !== null) : d.value !== null && (d.kind !== 'days' || (d.days.length > 0 && (!d.duringSchoolHolidays || d.schoolZone !== null))))
+  const isValid = (d: Draft) => d.name.trim() !== '' && state.groups.some((g) => g.id === d.groupId) && (d.kind === 'items' ? d.items.some((item) => item.amount !== null) : d.value !== null && (d.kind !== 'days' || (d.days.length > 0 && (!d.duringSchoolHolidays || d.schoolZone !== null))) && (d.kind !== 'total' || (d.end !== '' && (d.start === '' || d.start <= d.end))))
   const valid = isValid(draft)
   const versions = categoryId ? versionsOf(state, categoryId) : []
   // Le budget de la dépense : le commun, ou celui d'une personne. À plusieurs, elle peut passer de
@@ -177,13 +196,20 @@ export default function CategoryForm({
   const write = (d: Draft) => {
     const now = nowIso()
     const amount = toAmount(d)
+    const id = categoryId ?? createId()
+    // Au total : la dépense d'un projet, dont la mensualité se recale (cf. `budgetExpenseTotal`).
+    if (d.kind === 'total' && d.end !== '') {
+      const expense = { categoryId: id, name: d.name.trim(), ...(d.icon ? { icon: d.icon } : {}), total: d.value ?? 0, ...(d.start ? { start: d.start } : {}), end: d.end, ...(d.payment === 'monthly' ? { payment: 'monthly' as const } : {}), groupId: d.groupId }
+      update((current) => budgetExpenseTotal(current, expense, d.from, now))
+      return
+    }
     update((current) => {
-      const id = categoryId ?? createId()
       // La répartition et l'épargne sont celles de la catégorie : copiées pour les apps d'avant.
       const group = current.groups.find((g) => g.id === d.groupId)
       const version = { categoryId: id, from: d.from, groupId: d.groupId, splitKeyId: group?.splitKeyId ?? 'prorata', amount, save: group?.save ?? false, updatedAt: now, ...(d.note.trim() ? { note: d.note.trim() } : {}) }
       if (isNew) return addCategory(current, { id, name: d.name.trim(), ...(d.icon ? { icon: d.icon } : {}), updatedAt: now }, version)
-      return upsertVersion(editCategory(current, id, { name: d.name.trim(), icon: d.icon }, now), version)
+      // Plus au total : elle redevient une dépense comme une autre, sans son projet.
+      return upsertVersion(editCategory(unlinkExpenseTotal(current, id), id, { name: d.name.trim(), icon: d.icon }, now), version)
     })
   }
 
@@ -270,6 +296,8 @@ export default function CategoryForm({
               </Button>
             </li>
           </ul>
+        ) : draft.kind === 'total' ? (
+          <TotalField uid={uid} draft={draft} month={month} state={state} categoryId={categoryId} onChange={change} />
         ) : draft.kind === 'days' ? (
           <DaysField uid={uid} draft={draft} month={month} homeZone={homeZone(state)} onChange={change} />
         ) : (
@@ -422,6 +450,56 @@ function DaysField({ uid, draft, month, homeZone, onChange }: { uid: string; dra
           ? 'Choisissez au moins un jour.'
           : `En ${monthLabel(month).toLowerCase()} : ${count} jour${count > 1 ? 's' : ''}, soit ${formatEuro(total)}.`}
         {warning && ` ${warning}`}
+      </p>
+    </>
+  )
+}
+
+/**
+ * Un TOTAL, réparti entre deux dates : le montant, la date de début (vide, dès ce mois-ci), la date
+ * de fin, et le paiement — à l'échéance (on met de côté, on paie en partant) ou chaque mois sur le
+ * compte. Dessous, la mensualité que ça donne, sur ce qui reste à payer.
+ */
+function TotalField({ uid, draft, month, state, categoryId, onChange }: { uid: string; draft: Draft; month: Month; state: State; categoryId: string | null; onChange: (draft: Draft) => void }) {
+  const project = categoryId ? state.projects.find((p) => p.budget?.categoryId === categoryId) : undefined
+  const paid = project ? projectSaved(state, project, month) : 0
+  const from = draft.start !== '' && draft.start > month ? draft.start : month
+  // Comme le budget (cf. `syncProjectBudget`) : la mensualité répartit ce qui restait à payer au début du mois.
+  const before = project ? projectSaved(state, project, addMonths(month, -1)) : 0
+  const monthly = draft.end !== '' && draft.end >= from ? projectMonthly(draft.value ?? 0, before, from, draft.end) : null
+  return (
+    <>
+      <NumberField id={`${uid}-value`} value={draft.value} placeholder="0,00" suffix="au total" onChange={(value) => onChange({ ...draft, value })} />
+      <div className="field">
+        <label htmlFor={`${uid}-start`}>Début</label>
+        <MonthInput id={`${uid}-start`} value={draft.start} placeholder="Dès maintenant" onChange={(start) => onChange({ ...draft, start })} />
+      </div>
+      <div className="field">
+        <label htmlFor={`${uid}-end`}>Fin</label>
+        <MonthInput id={`${uid}-end`} value={draft.end} onChange={(end) => onChange({ ...draft, end })} />
+      </div>
+      <div className="field">
+        <span className="field-label">Paiement</span>
+        <FlatSelector
+          label="Paiement"
+          options={PAYMENTS}
+          value={draft.payment}
+          onChange={(payment) => {
+            // Payé chaque mois, il va dans une catégorie courante ; à l'échéance, dans une à épargner —
+            // de même répartition si possible.
+            const current = state.groups.find((g) => g.id === draft.groupId)
+            const fitting = state.groups.filter((g) => (g.owner ?? null) === (current?.owner ?? null) && g.save === (payment === 'due'))
+            const group = current && current.save === (payment === 'due') ? current : (fitting.find((g) => g.splitKeyId === current?.splitKeyId) ?? fitting[0] ?? current)
+            onChange({ ...draft, payment, groupId: group?.id ?? draft.groupId })
+          }}
+        />
+      </div>
+      <p className="field-hint muted">
+        {draft.end === ''
+          ? 'Choisissez la date de fin.'
+          : monthly === null
+            ? 'La date de fin est avant le début.'
+            : `${formatEuro(monthly)} par mois jusqu’en ${monthLabel(draft.end).toLowerCase()}${paid > 0 ? `, ${formatEuro(paid)} déjà payés` : ''}.`}
       </p>
     </>
   )

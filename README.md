@@ -295,7 +295,18 @@ deux comptes y fait deux jeux d'opérations distincts.
 
 ### Les projets
 
-La feuille `Projets` : des achats ponctuels en lignes, avec leur total. Rien à répartir. Comme
+Une dépense du budget peut se saisir au **Total** (dernière périodicité du formulaire) : un
+montant à répartir entre une date de **début** (vide, dès ce mois-ci) et une date de **fin**, payé
+**à l'échéance** (on met de côté, on paie en partant) ou **mensuel** (prélevé chaque mois sur le
+compte ; passer en « Mensuel » range la dépense dans une catégorie courante, de même répartition
+si possible). Sa mensualité répartit ce qui reste à payer jusqu'à la fin, et le formulaire la dit
+(« 290,00 € par mois jusqu'en décembre 2026, 867,00 € déjà payés ») ; elle se recale à chaque
+changement. Sous le capot, c'est un projet (ci-dessous) : la dépense au total EST la dépense d'un
+projet, et revenir à une autre périodicité la rend à une dépense comme une autre.
+
+La feuille `Projets` est la liste des **envies** : les achats envisagés, en lignes, avec leur
+total, qui ne sont **pas au budget**. Mis au budget, un projet y devient une dépense au total et ne
+se gère plus que dans le Budget ; arrêté avant sa fin, il revient dans les envies. Comme
 le budget et les dépenses, les projets sont **du foyer ou d'une personne** : le même sous-menu
 choisit le périmètre, et un nouveau projet naît dans celui qui est choisi. Retirer une personne
 rapatrie ses projets avec le reste. Chaque projet porte la **brique** des projets devant son nom,

@@ -46,7 +46,12 @@ export default function ProjectsView({ state, scope, update }: { state: State; s
   const lines = useOpenLine()
   // Seul, tout est à soi : pas de « de … » dans les titres.
   const owner = state.people.length > 1 ? state.people.find((person) => person.id === scope) : undefined
-  const projects = state.projects.filter((project) => inScope(project, scope)).sort((x, y) => x.name.localeCompare(y.name, 'fr'))
+  // Les ENVIES : les projets qui ne sont pas au budget. Mis au budget, un projet y devient une
+  // dépense au total, qui se gère dans le Budget ; arrêté avant sa fin, il revient ici.
+  const month = currentMonth()
+  const projects = state.projects
+    .filter((project) => inScope(project, scope) && (!project.budget || (!isProjectSaving(state, project, month) && (!project.target || project.target >= month))))
+    .sort((x, y) => x.name.localeCompare(y.name, 'fr'))
 
   return (
     <>
