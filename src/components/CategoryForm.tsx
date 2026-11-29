@@ -1,6 +1,6 @@
 import { Button, DeleteButton, DisclosureButton, FlatSelector, Input, Select, type FlatSelectorOption } from '../ds'
 import { useId, useState } from 'react'
-import { billedMonth, monthlyAmount, PERIOD_LABELS, PERIOD_SHORT } from '../lib/amount'
+import { billable, billedMonth, monthlyAmount, PERIOD_LABELS, PERIOD_SHORT } from '../lib/amount'
 import { scheduledDays, scheduleWarning, SCHOOL_ZONES, WEEKDAY_NAMES, WEEKDAY_SHORT, WEEKDAYS } from '../lib/calendar'
 import { addCategory, budgetAt, deleteCategory, editCategory, moveCategory, removeVersion, upsertVersion, versionMonthly, versionsOf } from '../lib/budget'
 import { createId, formatEuro, nowIso } from '../lib/format'
@@ -116,7 +116,7 @@ function draftFrom(state: State, categoryId: string | null, month: Month, groupI
     skipPublicHolidays: amount.kind === 'days' ? (amount.skipPublicHolidays ?? false) : true,
     schoolZone: amount.kind === 'days' ? (amount.schoolZone ?? null) : null,
     duringSchoolHolidays: amount.kind === 'days' && amount.duringSchoolHolidays === true,
-    billedNextMonth: amount.kind === 'days' && amount.billedNextMonth === true,
+    billedNextMonth: version?.billedNextMonth === true,
     groupId: version?.groupId ?? groupId ?? state.groups[0]?.id ?? '',
     note: version?.note ?? '',
     from: month,
@@ -135,7 +135,6 @@ function toAmount(draft: Draft): Amount {
       ...(draft.skipPublicHolidays ? { skipPublicHolidays: true } : {}),
       ...(draft.schoolZone ? { schoolZone: draft.schoolZone } : {}),
       ...(draft.schoolZone && draft.duringSchoolHolidays ? { duringSchoolHolidays: true } : {}),
-      ...(draft.billedNextMonth ? { billedNextMonth: true } : {}),
     }
   }
   return { kind: draft.kind === 'total' ? 'monthly' : draft.kind, value: draft.value ?? 0 }
@@ -215,7 +214,7 @@ export default function CategoryForm({
     update((current) => {
       // La répartition et l'épargne sont celles de la catégorie : copiées pour les apps d'avant.
       const group = current.groups.find((g) => g.id === d.groupId)
-      const version = { categoryId: id, from: d.from, groupId: d.groupId, splitKeyId: group?.splitKeyId ?? 'prorata', amount, save: group?.save ?? false, updatedAt: now, ...(d.note.trim() ? { note: d.note.trim() } : {}) }
+      const version = { categoryId: id, from: d.from, groupId: d.groupId, splitKeyId: group?.splitKeyId ?? 'prorata', amount, save: group?.save ?? false, updatedAt: now, ...(d.billedNextMonth && billable(amount) ? { billedNextMonth: true } : {}), ...(d.note.trim() ? { note: d.note.trim() } : {}) }
       if (isNew) return addCategory(current, { id, name: d.name.trim(), ...(d.icon ? { icon: d.icon } : {}), updatedAt: now }, version)
       // Plus au total : elle redevient une dépense comme une autre, sans son projet.
       return upsertVersion(editCategory(unlinkExpenseTotal(current, id), id, { name: d.name.trim(), icon: d.icon }, now), version)
@@ -312,6 +311,20 @@ export default function CategoryForm({
         ) : (
           <NumberField id={`${uid}-value`} value={draft.value} placeholder="0,00" suffix={PERIOD_LABELS[draft.kind]} onChange={(value) => change({ ...draft, value })} />
         )}
+        {/* Au mois ou plus souvent : payée le mois même, ou le suivant (le centre de loisirs). */}
+        {draft.kind !== 'total' && billable(toAmount(draft)) && (
+          <>
+            <span className="field-label" aria-hidden="true">
+              Facturé
+            </span>
+            <FlatSelector
+              label="Facturé"
+              options={BILLING}
+              value={draft.billedNextMonth ? 'next' : 'same'}
+              onChange={(billing) => change({ ...draft, billedNextMonth: billing === 'next' })}
+            />
+          </>
+        )}
       </div>
 
       {/* Le budget, à plusieurs : passer au commun ou à une autre personne la range dans une
@@ -404,7 +417,7 @@ function DaysField({ uid, draft, month, homeZone, onChange }: { uid: string; dra
   // Facturés le mois suivant : ce mois-ci paie les jours du mois d'avant.
   const counted = billedMonth(draft, month)
   const count = scheduledDays(counted, schedule)
-  const total = monthlyAmount({ kind: 'days', value: draft.value ?? 0, ...schedule, billedNextMonth: draft.billedNextMonth }, month)
+  const total = monthlyAmount({ kind: 'days', value: draft.value ?? 0, ...schedule }, counted)
   const warning = scheduleWarning(counted, schedule)
   const toggle = (day: Weekday) => onChange({ ...draft, days: draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day] })
   return (
@@ -456,15 +469,6 @@ function DaysField({ uid, draft, month, homeZone, onChange }: { uid: string; dra
             )
           })}
       </div>
-      <span className="field-label" aria-hidden="true">
-        Facturé
-      </span>
-      <FlatSelector
-        label="Facturé"
-        options={BILLING}
-        value={draft.billedNextMonth ? 'next' : 'same'}
-        onChange={(billing) => onChange({ ...draft, billedNextMonth: billing === 'next' })}
-      />
       <p className="field-hint muted">
         {draft.days.length === 0
           ? 'Choisissez au moins un jour.'

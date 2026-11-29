@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addCategory, addGroup, budgetAt, createdFrom, deleteCategory, deleteGroup, editCategory, editGroup, isActiveAt, removeVersion, setGroupShares, upsertVersion, versionsOf } from './budget'
+import { addCategory, addGroup, budgetAt, createdFrom, deleteCategory, deleteGroup, editCategory, editGroup, isActiveAt, removeVersion, setGroupShares, upsertVersion, versionMonthly, versionsOf } from './budget'
 import { sharesAt } from './prorata'
-import { defaultState } from './state'
+import { seedState } from './fixtures'
+import { defaultState, sanitizeState } from './state'
 import type { BudgetVersion, State } from './types'
 
 function version(from: string, value: number, extra: Partial<BudgetVersion> = {}): BudgetVersion {
@@ -98,5 +99,24 @@ describe('catégories de l’écran', () => {
     expect(state.groups.some((g) => g.id === 'g2')).toBe(false)
     expect(state.categories.map((c) => c.id)).toEqual(['c1'])
     expect(state.splitKeys.some((k) => k.id === 'k-g2')).toBe(false)
+  })
+})
+
+describe('facturée le mois suivant', () => {
+  const version: BudgetVersion = { categoryId: 'c', from: '2026-09', groupId: 'g', splitKeyId: 'prorata', amount: { kind: 'days', value: 4.5, days: [1, 2, 4, 5], skipPublicHolidays: true, schoolZone: 'B' }, save: false, updatedAt: 't' }
+
+  it('coûte, un mois, les jours du mois d’avant', () => {
+    expect(versionMonthly({ ...version, billedNextMonth: true }, '2026-11')).toBe(versionMonthly(version, '2026-10'))
+    expect(versionMonthly({ ...version, billedNextMonth: true }, '2027-09')).toBe(0)
+  })
+
+  it('se garde pour un montant mensuel ou plus fréquent seulement', () => {
+    const base = seedState()
+    const first = base.budgets[0]
+    const billed = (amount: BudgetVersion['amount']) =>
+      sanitizeState({ ...base, budgets: [{ ...first, amount, billedNextMonth: true }, ...base.budgets.slice(1)] }).budgets.find((v) => v.categoryId === first.categoryId && v.from === first.from)?.billedNextMonth
+    expect(billed(version.amount)).toBe(true)
+    expect(billed({ kind: 'monthly', value: 50 })).toBe(true)
+    expect(billed({ kind: 'annual', value: 600 })).toBeUndefined()
   })
 })

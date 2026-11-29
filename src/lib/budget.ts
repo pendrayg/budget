@@ -1,4 +1,4 @@
-import { monthlyAmount } from './amount'
+import { billedMonth, monthlyAmount } from './amount'
 import type { BudgetVersion, Category, CategoryIcon, Month, Shares, State } from './types'
 
 /** Les versions d'une catégorie, de la plus ancienne à la plus récente. */
@@ -82,9 +82,12 @@ export function deleteCategory(state: State, categoryId: string): State {
   }
 }
 
-/** Le budget d'une version pour un mois donné, 0 pour une version « plus budgété » (cf. `monthlyAmount`). */
+/**
+ * Le budget d'une version pour un mois donné, 0 pour une version « plus budgété » (cf.
+ * `monthlyAmount`). Facturée le mois suivant, celui du mois d'avant : ses jours, par jour.
+ */
 export function versionMonthly(version: BudgetVersion, month: Month): number {
-  return monthlyAmount(version.amount, month)
+  return monthlyAmount(version.amount, billedMonth(version, month))
 }
 
 /* ---------- Les catégories de l'écran (`groups`) ---------- */

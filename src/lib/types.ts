@@ -115,10 +115,9 @@ export type Amount =
   /**
    * Un prix par JOUR, certains jours de la semaine (la cantine : lundi, mardi, jeudi, vendredi),
    * sauf jours fériés et vacances scolaires d'une zone s'il le faut (`schoolZone`) : le mois coûte
-   * le prix fois le nombre de ces jours dans le mois (cf. calendar.ts). Facturés le mois suivant
-   * (`billedNextMonth` : le centre de loisirs), le mois coûte les jours du mois d'avant.
+   * le prix fois le nombre de ces jours dans le mois (cf. calendar.ts).
    */
-  | { kind: 'days'; value: number; days: Weekday[]; skipPublicHolidays?: boolean; schoolZone?: SchoolZone; duringSchoolHolidays?: boolean; billedNextMonth?: boolean }
+  | { kind: 'days'; value: number; days: Weekday[]; skipPublicHolidays?: boolean; schoolZone?: SchoolZone; duringSchoolHolidays?: boolean }
   /** Plus budgété à partir de ce mois : l'archivage. */
   | { kind: 'none' }
 
@@ -133,6 +132,9 @@ export interface BudgetVersion {
   splitKeyId: string
   amount: Amount
   save: boolean
+  /** Facturée le mois suivant (le centre de loisirs) : le budget d'un mois est celui du mois
+   *  d'avant — ses jours, pour un prix par jour. Pour un montant mensuel, ou plus fréquent. */
+  billedNextMonth?: boolean
   note?: string
   updatedAt: string
 }

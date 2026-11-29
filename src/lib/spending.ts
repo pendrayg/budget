@@ -1,5 +1,5 @@
 import { budgetAt, versionMonthly, versionsOf } from './budget'
-import { judgedMonths, periodAllowance } from './amount'
+import { billedMonth, judgedMonths, periodAllowance } from './amount'
 import { addMonths, monthsBetween } from './month'
 import type { StatementLine } from './statement'
 import { categoryScope, scopePrefix, type Scope } from './scope'
@@ -402,7 +402,7 @@ function judgedAsEnvelope(state: State, categoryId: string, month: Month, scope:
     const version = budgetAt(state, categoryId, at) ?? (at < first.from ? first : undefined)
     // Avant sa première version (un paiement d'avant), la dépense compte depuis le début de l'enveloppe.
     const anchor = version ? anchorOf(version) : start
-    if (version) budget += periodAllowance(version.amount, monthsBetween(anchor > at ? start : anchor, at) - 1, at)
+    if (version) budget += periodAllowance(version.amount, monthsBetween(anchor > at ? start : anchor, at) - 1, billedMonth(version, at))
     months += 1
   }
   const spent = sum(paid.filter((t) => t.date.slice(0, 7) >= start && t.date.slice(0, 7) <= month).map((t) => amountIn(t, categoryId)))

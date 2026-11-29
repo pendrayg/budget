@@ -144,13 +144,13 @@ describe('prix par jour', () => {
     const clean = sanitizeState({
       ...seed,
       budgets: [
-        { ...first, amount: { kind: 'days', value: 9, days: [3], schoolZone: 'A', duringSchoolHolidays: true, billedNextMonth: true } },
+        { ...first, amount: { kind: 'days', value: 9, days: [3], schoolZone: 'A', duringSchoolHolidays: true } },
         { ...second, amount: { kind: 'days', value: 9, days: [3], duringSchoolHolidays: true } },
         ...seed.budgets.slice(2),
       ],
     })
     const at = (v: typeof first) => clean.budgets.find((b) => b.categoryId === v.categoryId && b.from === v.from)?.amount
-    expect(at(first)).toEqual({ kind: 'days', value: 9, days: [3], schoolZone: 'A', duringSchoolHolidays: true, billedNextMonth: true })
+    expect(at(first)).toEqual({ kind: 'days', value: 9, days: [3], schoolZone: 'A', duringSchoolHolidays: true })
     expect(at(second)).toEqual({ kind: 'days', value: 9, days: [3] })
   })
 })
