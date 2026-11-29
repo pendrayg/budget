@@ -1,10 +1,10 @@
 import { Button, DeleteButton, DisclosureButton, FlatSelector, Input, Select, type FlatSelectorOption } from '../ds'
 import { useId, useState } from 'react'
-import { monthlyAmount, PERIOD_LABELS, PERIOD_SHORT } from '../lib/amount'
+import { billedMonth, monthlyAmount, PERIOD_LABELS, PERIOD_SHORT } from '../lib/amount'
 import { scheduledDays, scheduleWarning, SCHOOL_ZONES, WEEKDAY_NAMES, WEEKDAY_SHORT, WEEKDAYS } from '../lib/calendar'
 import { addCategory, budgetAt, deleteCategory, editCategory, moveCategory, removeVersion, upsertVersion, versionMonthly, versionsOf } from '../lib/budget'
 import { createId, formatEuro, nowIso } from '../lib/format'
-import { addMonths, monthLabel } from '../lib/month'
+import { addMonths, monthLabel, monthLabelOf } from '../lib/month'
 import { budgetExpenseTotal, projectCategoryIds, projectMonthly, projectSaved, projectTotal, unlinkExpenseTotal } from '../lib/projects'
 import { scopePrefix, type Scope } from '../lib/scope'
 import { sortedGroups } from '../lib/summary'
@@ -32,6 +32,11 @@ const toScope = (id: string): Scope => (id === COMMON ? null : id)
 function scopeOptions(state: State): FlatSelectorOption<string>[] {
   return [{ id: COMMON, label: 'Foyer' }, ...state.people.map((person) => ({ id: person.id, label: person.name || 'Sans nom' }))]
 }
+
+const BILLING: FlatSelectorOption<'same' | 'next'>[] = [
+  { id: 'same', label: 'Le mois même' },
+  { id: 'next', label: 'Le mois suivant' },
+]
 
 const SCHOOL_MODES: FlatSelectorOption<'outside' | 'during'>[] = [
   { id: 'outside', label: 'Hors' },
@@ -80,6 +85,8 @@ interface Draft {
   schoolZone: SchoolZone | null
   /** Vrai : seuls les jours pendant ces vacances comptent ; faux : ils sont retirés. */
   duringSchoolHolidays: boolean
+  /** Vrai : les jours d'un mois se paient le mois suivant (le centre de loisirs). */
+  billedNextMonth: boolean
   /** Pour un total : ses dates, et comment il se paie. */
   start: Month | ''
   end: Month | ''
@@ -109,6 +116,7 @@ function draftFrom(state: State, categoryId: string | null, month: Month, groupI
     skipPublicHolidays: amount.kind === 'days' ? (amount.skipPublicHolidays ?? false) : true,
     schoolZone: amount.kind === 'days' ? (amount.schoolZone ?? null) : null,
     duringSchoolHolidays: amount.kind === 'days' && amount.duringSchoolHolidays === true,
+    billedNextMonth: amount.kind === 'days' && amount.billedNextMonth === true,
     groupId: version?.groupId ?? groupId ?? state.groups[0]?.id ?? '',
     note: version?.note ?? '',
     from: month,
@@ -127,6 +135,7 @@ function toAmount(draft: Draft): Amount {
       ...(draft.skipPublicHolidays ? { skipPublicHolidays: true } : {}),
       ...(draft.schoolZone ? { schoolZone: draft.schoolZone } : {}),
       ...(draft.schoolZone && draft.duringSchoolHolidays ? { duringSchoolHolidays: true } : {}),
+      ...(draft.billedNextMonth ? { billedNextMonth: true } : {}),
     }
   }
   return { kind: draft.kind === 'total' ? 'monthly' : draft.kind, value: draft.value ?? 0 }
@@ -392,9 +401,11 @@ function DaysField({ uid, draft, month, homeZone, onChange }: { uid: string; dra
     ...(draft.schoolZone ? { schoolZone: draft.schoolZone, duringSchoolHolidays: draft.duringSchoolHolidays } : {}),
   }
   const during = draft.duringSchoolHolidays
-  const count = scheduledDays(month, schedule)
-  const total = monthlyAmount({ kind: 'days', value: draft.value ?? 0, ...schedule }, month)
-  const warning = scheduleWarning(month, schedule)
+  // Facturés le mois suivant : ce mois-ci paie les jours du mois d'avant.
+  const counted = billedMonth(draft, month)
+  const count = scheduledDays(counted, schedule)
+  const total = monthlyAmount({ kind: 'days', value: draft.value ?? 0, ...schedule, billedNextMonth: draft.billedNextMonth }, month)
+  const warning = scheduleWarning(counted, schedule)
   const toggle = (day: Weekday) => onChange({ ...draft, days: draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day] })
   return (
     <>
@@ -445,10 +456,19 @@ function DaysField({ uid, draft, month, homeZone, onChange }: { uid: string; dra
             )
           })}
       </div>
+      <span className="field-label" aria-hidden="true">
+        Facturé
+      </span>
+      <FlatSelector
+        label="Facturé"
+        options={BILLING}
+        value={draft.billedNextMonth ? 'next' : 'same'}
+        onChange={(billing) => onChange({ ...draft, billedNextMonth: billing === 'next' })}
+      />
       <p className="field-hint muted">
         {draft.days.length === 0
           ? 'Choisissez au moins un jour.'
-          : `En ${monthLabel(month).toLowerCase()} : ${count} jour${count > 1 ? 's' : ''}, soit ${formatEuro(total)}.`}
+          : `En ${monthLabel(month).toLowerCase()} : ${count} jour${count > 1 ? 's' : ''}${counted !== month ? ` ${monthLabelOf(counted).toLowerCase()}` : ''}, soit ${formatEuro(total)}.`}
         {warning && ` ${warning}`}
       </p>
     </>

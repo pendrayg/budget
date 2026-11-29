@@ -60,6 +60,13 @@ describe('prix par jour', () => {
     expect(monthlyAmount(cantine, '2027-08')).toBe(0)
   })
 
+  it('facturé le mois suivant, coûte les jours du mois d’avant', () => {
+    const billed = { ...cantine, billedNextMonth: true }
+    expect(monthlyAmount(billed, '2026-11')).toBe(monthlyAmount(cantine, '2026-10'))
+    expect(monthlyAmount(billed, '2027-09')).toBe(0)
+    expect(describeAmount(billed, (value) => `${value} €`)).toBe('4.5 € par jour, lundi, mardi, jeudi et vendredi, sauf jours fériés et vacances zone B, facturé le mois suivant')
+  })
+
   it('se décrit en clair', () => {
     expect(describeAmount(cantine, (value) => `${value} €`)).toBe('4.5 € par jour, lundi, mardi, jeudi et vendredi, sauf jours fériés et vacances zone B')
     expect(describeAmount({ ...cantine, duringSchoolHolidays: true }, (value) => `${value} €`)).toBe('4.5 € par jour, lundi, mardi, jeudi et vendredi, pendant les vacances zone B, sauf jours fériés')

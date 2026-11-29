@@ -54,6 +54,10 @@ dit ce que font les vacances scolaires :
   plat **Zone A**, **Zone B**, **Zone C**, sur la zone des autres dépenses du foyer par défaut) — le centre de loisirs à 12 € les mercredis et vendredis des
   vacances —, et **Fériés** dit toujours si les jours fériés en sont retirés.
 
+Un dernier sélecteur, **Facturé**, dit quand ces jours se paient : **le mois même**, ou **le mois
+suivant** (le centre de loisirs, facturé une fois le mois passé) — le budget de novembre est alors
+celui des jours d'octobre (« En novembre 2026 : 10 jours d'octobre 2026, soit 120,00 € »).
+
 Le budget d'un mois est alors le
 prix d'un jour multiplié par le nombre de ces jours **dans ce mois** : il varie d'un mois à l'autre
 et tombe à zéro en août, et le formulaire dit ce que donne le mois en cours (« En octobre 2026 :

@@ -1,4 +1,5 @@
 import { describeDays, scheduledDays } from './calendar'
+import { addMonths } from './month'
 import type { Amount, Month, Period } from './types'
 
 /**
@@ -70,9 +71,14 @@ export function periodAllowance(amount: Amount, index: number, month: Month): nu
  */
 export function monthlyAmount(amount: Amount, month: Month): number {
   if (amount.kind === 'none') return 0
-  if (amount.kind === 'days') return Math.round(amount.value * scheduledDays(month, amount) * 100) / 100
+  if (amount.kind === 'days') return Math.round(amount.value * scheduledDays(billedMonth(amount, month), amount) * 100) / 100
   if (amount.kind === 'items') return amount.items.reduce((sum, item) => sum + item.amount / PERIOD_DIVISOR[item.period ?? 'monthly'], 0)
   return amount.value / PERIOD_DIVISOR[amount.kind]
+}
+
+/** Le mois dont les jours se paient en `month` : le mois d'avant, pour des jours facturés le mois suivant. */
+export function billedMonth(amount: { billedNextMonth?: boolean }, month: Month): Month {
+  return amount.billedNextMonth ? addMonths(month, -1) : month
 }
 
 /** « 540,00 € par an » ou « 3 items », ce qui a été saisi, pour la liste. */
@@ -83,7 +89,7 @@ export function describeAmount(amount: Amount, formatEuro: (value: number) => st
   if (amount.kind === 'days') {
     const during = amount.schoolZone && amount.duringSchoolHolidays ? `, pendant les vacances zone ${amount.schoolZone}` : ''
     const except = [amount.skipPublicHolidays && 'jours fériés', !during && amount.schoolZone && `vacances zone ${amount.schoolZone}`].filter(Boolean)
-    return `${formatEuro(amount.value)} par jour, ${describeDays(amount.days)}${during}${except.length > 0 ? `, sauf ${except.join(' et ')}` : ''}`
+    return `${formatEuro(amount.value)} par jour, ${describeDays(amount.days)}${during}${except.length > 0 ? `, sauf ${except.join(' et ')}` : ''}${amount.billedNextMonth ? ', facturé le mois suivant' : ''}`
   }
   return `${formatEuro(amount.value)} ${PERIOD_LABELS[amount.kind]}`
 }
