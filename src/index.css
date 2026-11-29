@@ -1313,3 +1313,55 @@ body,
   stroke: currentColor;
   stroke-width: var(--neon-width);
 }
+
+/* Le calendrier d'une dépense « Calendrier » : un mois, en semaines du lundi au dimanche. */
+.calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.calendar-month {
+  font-weight: 600;
+}
+
+.calendar-next > i {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.calendar-weekday {
+  text-align: center;
+  font-size: 12px;
+}
+
+.calendar .calendar-day {
+  min-width: 0;
+  width: 100%;
+  padding-inline: 0;
+  justify-content: center;
+}
+
+/* Les vacances scolaires de la zone : soulignées. Les jours fériés : estompés. */
+.calendar-school {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.calendar-off {
+  opacity: 0.5;
+}

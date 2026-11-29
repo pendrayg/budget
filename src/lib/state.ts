@@ -201,6 +201,11 @@ function amount(value: unknown): Amount | null {
     const zone = value.schoolZone === 'A' || value.schoolZone === 'B' || value.schoolZone === 'C' ? value.schoolZone : undefined
     return { kind: 'days', value: value.value, days, ...(value.skipPublicHolidays === true ? { skipPublicHolidays: true } : {}), ...(zone ? { schoolZone: zone } : {}), ...(zone && value.duringSchoolHolidays === true ? { duringSchoolHolidays: true } : {}) }
   }
+  if (value.kind === 'dates') {
+    // Des jours `AAAA-MM-JJ` valables, sans doublon, dans l'ordre.
+    const dates = [...new Set(Array.isArray(value.dates) ? value.dates : [])].filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`))).sort()
+    return { kind: 'dates', value: value.value, dates }
+  }
   // Une ancienne version « 4 mois » devient mensuelle, ramenée au mois : l'historique garde ses montants.
   if (fourMonths(value.kind)) return { kind: 'monthly', value: value.value / 4 }
   const kind = period(value.kind)

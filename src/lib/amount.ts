@@ -48,7 +48,7 @@ export function judgedMonths(amount: Amount): number | null {
     const longest = Math.max(...amount.items.map((item) => PERIOD_DIVISOR[item.period ?? 'monthly']))
     return longest > 1 ? longest : null
   }
-  if (amount.kind === 'monthly' || amount.kind === 'days' || amount.kind === 'none') return null
+  if (amount.kind === 'monthly' || amount.kind === 'days' || amount.kind === 'dates' || amount.kind === 'none') return null
   return PERIOD_DIVISOR[amount.kind]
 }
 
@@ -59,7 +59,7 @@ export function judgedMonths(amount: Amount): number | null {
  */
 export function periodAllowance(amount: Amount, index: number, month: Month): number {
   if (amount.kind === 'none') return 0
-  if (amount.kind === 'days') return monthlyAmount(amount, month)
+  if (amount.kind === 'days' || amount.kind === 'dates') return monthlyAmount(amount, month)
   if (amount.kind === 'items') return amount.items.reduce((sum, item) => sum + (index % PERIOD_DIVISOR[item.period ?? 'monthly'] === 0 ? item.amount : 0), 0)
   return index % PERIOD_DIVISOR[amount.kind] === 0 ? amount.value : 0
 }
@@ -72,13 +72,19 @@ export function periodAllowance(amount: Amount, index: number, month: Month): nu
 export function monthlyAmount(amount: Amount, month: Month): number {
   if (amount.kind === 'none') return 0
   if (amount.kind === 'days') return Math.round(amount.value * scheduledDays(month, amount) * 100) / 100
+  if (amount.kind === 'dates') return Math.round(amount.value * datesIn(amount.dates, month) * 100) / 100
   if (amount.kind === 'items') return amount.items.reduce((sum, item) => sum + item.amount / PERIOD_DIVISOR[item.period ?? 'monthly'], 0)
   return amount.value / PERIOD_DIVISOR[amount.kind]
 }
 
+/** Le nombre de jours choisis d'un mois. */
+export function datesIn(dates: readonly string[], month: Month): number {
+  return dates.filter((date) => date.startsWith(month)).length
+}
+
 /** Un montant qui peut se facturer le mois suivant : au mois, par jour, ou des items tous mensuels. */
 export function billable(amount: Amount): boolean {
-  return amount.kind === 'monthly' || amount.kind === 'days' || (amount.kind === 'items' && amount.items.every((item) => (item.period ?? 'monthly') === 'monthly'))
+  return amount.kind === 'monthly' || amount.kind === 'days' || amount.kind === 'dates' || (amount.kind === 'items' && amount.items.every((item) => (item.period ?? 'monthly') === 'monthly'))
 }
 
 /** Le mois qui se paie en `month` : le mois d'avant, pour une dépense facturée le mois suivant. */
@@ -91,6 +97,7 @@ export function describeAmount(amount: Amount, formatEuro: (value: number) => st
   if (amount.kind === 'none') return 'plus budgété'
   if (amount.kind === 'items') return `${amount.items.length} ${amount.items.length > 1 ? 'items' : 'item'}`
   if (amount.kind === 'monthly') return ''
+  if (amount.kind === 'dates') return `${formatEuro(amount.value)} par jour, ${amount.dates.length} jour${amount.dates.length > 1 ? 's' : ''} choisi${amount.dates.length > 1 ? 's' : ''}`
   if (amount.kind === 'days') {
     const during = amount.schoolZone && amount.duringSchoolHolidays ? `, pendant les vacances zone ${amount.schoolZone}` : ''
     const except = [amount.skipPublicHolidays && 'jours fériés', !during && amount.schoolZone && `vacances zone ${amount.schoolZone}`].filter(Boolean)

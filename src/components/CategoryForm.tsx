@@ -1,7 +1,7 @@
-import { Button, DeleteButton, DisclosureButton, FlatSelector, Input, Select, type FlatSelectorOption } from '../ds'
+import { Button, DeleteButton, DisclosureButton, FlatSelector, IconButton, Input, Select, type FlatSelectorOption } from '../ds'
 import { useId, useState } from 'react'
-import { billable, billedMonth, monthlyAmount, PERIOD_LABELS, PERIOD_SHORT } from '../lib/amount'
-import { scheduledDays, scheduleWarning, SCHOOL_ZONES, WEEKDAY_NAMES, WEEKDAY_SHORT, WEEKDAYS } from '../lib/calendar'
+import { billable, billedMonth, datesIn, monthlyAmount, PERIOD_LABELS, PERIOD_SHORT } from '../lib/amount'
+import { isSchoolHoliday, publicHolidays, scheduledDays, scheduleWarning, SCHOOL_ZONES, WEEKDAY_NAMES, WEEKDAY_SHORT, WEEKDAYS } from '../lib/calendar'
 import { addCategory, budgetAt, deleteCategory, editCategory, moveCategory, removeVersion, upsertVersion, versionMonthly, versionsOf } from '../lib/budget'
 import { createId, formatEuro, nowIso } from '../lib/format'
 import { addMonths, monthLabel, monthLabelOf } from '../lib/month'
@@ -15,7 +15,7 @@ import MonthInput from './MonthInput'
 import NumberField from './NumberField'
 import PeriodButton from './PeriodButton'
 
-type AmountKind = Period | 'items' | 'days' | 'total'
+type AmountKind = Period | 'items' | 'days' | 'dates' | 'total'
 
 type Payment = 'due' | 'monthly'
 
@@ -60,6 +60,7 @@ const KIND_OPTIONS: FlatSelectorOption<AmountKind>[] = [
   { id: 'biennial', label: PERIOD_SHORT.biennial, ariaLabel: 'Montant sur deux ans' },
   { id: 'items', label: 'Items', ariaLabel: 'Somme d’items' },
   { id: 'days', label: 'Jours', ariaLabel: 'Prix par jour, certains jours de la semaine' },
+  { id: 'dates', label: 'Calendrier', ariaLabel: 'Prix par jour, des jours choisis dans un calendrier' },
   { id: 'total', label: 'Total', ariaLabel: 'Un total, réparti entre deux dates' },
 ]
 
@@ -85,6 +86,8 @@ interface Draft {
   schoolZone: SchoolZone | null
   /** Vrai : seuls les jours pendant ces vacances comptent ; faux : ils sont retirés. */
   duringSchoolHolidays: boolean
+  /** Pour un calendrier : les jours choisis, `AAAA-MM-JJ`. */
+  dates: string[]
   /** Vrai : les jours d'un mois se paient le mois suivant (le centre de loisirs). */
   billedNextMonth: boolean
   /** Pour un total : ses dates, et comment il se paie. */
@@ -116,6 +119,7 @@ function draftFrom(state: State, categoryId: string | null, month: Month, groupI
     skipPublicHolidays: amount.kind === 'days' ? (amount.skipPublicHolidays ?? false) : true,
     schoolZone: amount.kind === 'days' ? (amount.schoolZone ?? null) : null,
     duringSchoolHolidays: amount.kind === 'days' && amount.duringSchoolHolidays === true,
+    dates: amount.kind === 'dates' ? amount.dates : [],
     billedNextMonth: version?.billedNextMonth === true,
     groupId: version?.groupId ?? groupId ?? state.groups[0]?.id ?? '',
     note: version?.note ?? '',
@@ -137,6 +141,7 @@ function toAmount(draft: Draft): Amount {
       ...(draft.schoolZone && draft.duringSchoolHolidays ? { duringSchoolHolidays: true } : {}),
     }
   }
+  if (draft.kind === 'dates') return { kind: 'dates', value: draft.value ?? 0, dates: [...draft.dates].sort() }
   return { kind: draft.kind === 'total' ? 'monthly' : draft.kind, value: draft.value ?? 0 }
 }
 
@@ -306,6 +311,8 @@ export default function CategoryForm({
           </ul>
         ) : draft.kind === 'total' ? (
           <TotalField uid={uid} draft={draft} month={month} state={state} categoryId={categoryId} onChange={change} />
+        ) : draft.kind === 'dates' ? (
+          <DatesField uid={uid} draft={draft} month={month} homeZone={homeZone(state)} onChange={change} />
         ) : draft.kind === 'days' ? (
           <DaysField uid={uid} draft={draft} month={month} homeZone={homeZone(state)} onChange={change} />
         ) : (
@@ -366,7 +373,7 @@ export default function CategoryForm({
                   <span className="numeric">
                     {version.amount.kind === 'none'
                       ? 'plus budgété'
-                      : version.amount.kind === 'days'
+                      : version.amount.kind === 'days' || version.amount.kind === 'dates'
                         ? `${formatEuro(version.amount.value)}/j`
                         : formatEuro(versionMonthly(version, version.from))}
                     <small className="muted"> · {groupName(version.groupId)}</small>
@@ -395,6 +402,72 @@ export default function CategoryForm({
         )}
       </div>
     </form>
+  )
+}
+
+/**
+ * Un prix par jour, des jours CHOISIS dans un calendrier : le centre de loisirs, les seuls jours où
+ * les enfants y vont. Un mois à la fois (‹ ›), en semaines du lundi au dimanche ; chaque jour est
+ * un bouton à bascule. Les vacances scolaires de la zone du foyer sont soulignées, les jours fériés
+ * estompés, pour s'y retrouver. Dessous, ce que coûte le mois en cours — facturé le mois suivant,
+ * les jours du mois d'avant, qui est aussi celui que le calendrier montre d'abord.
+ */
+function DatesField({ uid, draft, month, homeZone, onChange }: { uid: string; draft: Draft; month: Month; homeZone: SchoolZone; onChange: (draft: Draft) => void }) {
+  const counted = billedMonth(draft, month)
+  const [shown, setShown] = useState<Month>(counted)
+  const chosen = new Set(draft.dates)
+  const [year, monthIndex] = shown.split('-').map(Number)
+  const length = new Date(Date.UTC(year, monthIndex, 0)).getUTCDate()
+  const offset = (new Date(Date.UTC(year, monthIndex - 1, 1)).getUTCDay() + 6) % 7
+  const holidays = publicHolidays(year)
+  const dates = Array.from({ length }, (_, index) => `${shown}-${String(index + 1).padStart(2, '0')}`)
+  const toggle = (date: string) => onChange({ ...draft, dates: chosen.has(date) ? draft.dates.filter((d) => d !== date) : [...draft.dates, date].sort() })
+  const count = datesIn(draft.dates, counted)
+  const inShown = datesIn(draft.dates, shown)
+  return (
+    <>
+      <NumberField id={`${uid}-value`} value={draft.value} placeholder="0,00" suffix="par jour" onChange={(value) => onChange({ ...draft, value })} />
+      <div className="calendar" role="group" aria-label={`Jours choisis, ${monthLabel(shown).toLowerCase()}`}>
+        <div className="calendar-head">
+          <IconButton icon="arrow_left" label="Mois précédent" onClick={() => setShown(addMonths(shown, -1))} />
+          <span className="calendar-month">
+            {monthLabel(shown)}
+            {inShown > 0 && <small className="muted"> · {inShown} j</small>}
+          </span>
+          <IconButton icon="arrow_left" className="calendar-next" label="Mois suivant" onClick={() => setShown(addMonths(shown, 1))} />
+        </div>
+        <div className="calendar-grid">
+          {WEEKDAYS.map((day) => (
+            <span key={day} className="calendar-weekday muted" aria-hidden="true">
+              {WEEKDAY_SHORT[day]}
+            </span>
+          ))}
+          {dates.map((date, index) => {
+            const on = chosen.has(date)
+            const school = isSchoolHoliday(date, homeZone)
+            const off = holidays.has(date)
+            return (
+              <Button
+                key={date}
+                size="sm"
+                className={`calendar-day${school ? ' calendar-school' : ''}${off ? ' calendar-off' : ''}`}
+                style={index === 0 ? { gridColumnStart: offset + 1 } : undefined}
+                active={on}
+                aria-pressed={on}
+                aria-label={`${Number(date.slice(8))} ${monthLabel(shown).toLowerCase()}${school ? ', vacances' : ''}${off ? ', férié' : ''}`}
+                onClick={() => toggle(date)}
+              >
+                {Number(date.slice(8))}
+              </Button>
+            )
+          })}
+        </div>
+      </div>
+      <p className="field-hint muted">
+        Soulignés : les vacances zone {homeZone}. En {monthLabel(month).toLowerCase()} : {count} jour{count > 1 ? 's' : ''}
+        {counted !== month ? ` ${monthLabelOf(counted).toLowerCase()}` : ''}, soit {formatEuro(Math.round((draft.value ?? 0) * count * 100) / 100)}.
+      </p>
+    </>
   )
 }
 

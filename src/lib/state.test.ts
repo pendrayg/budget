@@ -282,3 +282,13 @@ describe('règles d’une opération répartie', () => {
     expect(clean.rules.map((rule) => rule.key)).toEqual(['MATMUT|11677'])
   })
 })
+
+describe('jours choisis', () => {
+  it('se gardent valables, sans doublon, dans l’ordre', () => {
+    const base = seedState()
+    const first = base.budgets[0]
+    const raw = { ...base, budgets: [{ ...first, amount: { kind: 'dates', value: 20, dates: ['2026-10-20', '2026-10-19', '2026-10-20', 'demain', 3] } }, ...base.budgets.slice(1)] }
+    const kept = sanitizeState(raw).budgets.find((v) => v.categoryId === first.categoryId && v.from === first.from)
+    expect(kept?.amount).toEqual({ kind: 'dates', value: 20, dates: ['2026-10-19', '2026-10-20'] })
+  })
+})

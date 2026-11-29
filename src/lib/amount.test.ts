@@ -66,6 +66,20 @@ describe('prix par jour', () => {
   })
 })
 
+describe('jours choisis dans un calendrier', () => {
+  const loisirs = { kind: 'dates' as const, value: 20, dates: ['2026-10-19', '2026-10-20', '2026-10-27', '2026-11-02'] }
+
+  it('coûte, un mois, le prix fois ses jours choisis', () => {
+    expect(monthlyAmount(loisirs, '2026-10')).toBe(60)
+    expect(monthlyAmount(loisirs, '2026-11')).toBe(20)
+    expect(monthlyAmount(loisirs, '2026-12')).toBe(0)
+  })
+
+  it('se décrit en clair', () => {
+    expect(describeAmount(loisirs, (value) => `${value} €`)).toBe('20 € par jour, 4 jours choisis')
+  })
+})
+
 describe('enveloppe d’une dépense à épargner', () => {
   it('reçoit le montant de chaque item au début de chacune de ses périodes', () => {
     const coiffeur = { kind: 'items' as const, items: [{ label: 'Coupe', amount: 22, period: 'quarterly' as const }, { label: 'Couleur', amount: 140, period: 'semiannual' as const }] }

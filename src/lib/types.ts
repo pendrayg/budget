@@ -118,6 +118,11 @@ export type Amount =
    * le prix fois le nombre de ces jours dans le mois (cf. calendar.ts).
    */
   | { kind: 'days'; value: number; days: Weekday[]; skipPublicHolidays?: boolean; schoolZone?: SchoolZone; duringSchoolHolidays?: boolean }
+  /**
+   * Un prix par jour, des jours CHOISIS dans un calendrier (`AAAA-MM-JJ`) : le centre de loisirs,
+   * certains jours des vacances seulement. Le mois coûte le prix fois ses jours choisis.
+   */
+  | { kind: 'dates'; value: number; dates: string[] }
   /** Plus budgété à partir de ce mois : l'archivage. */
   | { kind: 'none' }
 

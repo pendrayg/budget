@@ -54,7 +54,12 @@ dit ce que font les vacances scolaires :
   plat **Zone A**, **Zone B**, **Zone C**, sur la zone des autres dépenses du foyer par défaut) — le centre de loisirs à 12 € les mercredis et vendredis des
   vacances —, et **Fériés** dit toujours si les jours fériés en sont retirés.
 
-Une dépense au mois, par jour, ou en items tous mensuels a un dernier sélecteur, **Facturé** : **le
+Quand une règle ne suffit pas — le centre de loisirs, certains jours des vacances seulement, quand
+les enfants ne restent pas à la maison —, **Calendrier** : un prix par jour, et les jours choisis
+un à un dans un calendrier, mois par mois (‹ ›). Les vacances scolaires de la zone du foyer y
+sont soulignées, les jours fériés estompés. Le budget d'un mois est le prix fois ses jours choisis.
+
+Une dépense au mois, par jour, au calendrier, ou en items tous mensuels a un dernier sélecteur, **Facturé** : **le
 mois même**, ou **le mois suivant** (le centre de loisirs, facturé une fois le mois passé). Le budget
 d'un mois est alors celui du mois d'avant — pour un prix par jour, les jours d'octobre se paient en
 novembre (« En novembre 2026 : 10 jours d'octobre 2026, soit 120,00 € »).
