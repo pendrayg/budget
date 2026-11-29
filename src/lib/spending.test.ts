@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addCategory } from './budget'
 import { seedState } from './fixtures'
-import { displayLabel, importStatement, merchantKey, placeTransaction, removeMonth, scaleSplits, spendingMonths, spendingSummary } from './spending'
+import { displayLabel, importStatement, merchantKey, placeTransaction, removeMonth, removeTransaction, scaleSplits, spendingMonths, spendingSummary } from './spending'
 import type { StatementLine } from './statement'
 import { sanitizeState } from './state'
 
@@ -110,6 +110,12 @@ describe('état des lieux d’un mois', () => {
     state = { ...state, categories: state.categories.filter((c) => c.name !== 'Courses') }
     expect(spendingSummary(state, '2026-09').unsorted.some((t) => t.id === state.transactions[0].id)).toBe(true)
     expect(removeMonth(state, '2026-09').transactions).toEqual([])
+  })
+
+  it('supprime une seule opération', () => {
+    const state = importStatement(seedState(), releve, '2026-10-01T08:00:00.000Z').state
+    const [first, ...rest] = state.transactions
+    expect(removeTransaction(state, first.id).transactions).toEqual(rest)
   })
 
   it('survit à l’assainissement : opérations et règles gardées, rangement vers une dépense disparue oublié', () => {

@@ -1,4 +1,4 @@
-import { Button, SearchField } from '../ds'
+import { Button, DeleteButton, SearchField } from '../ds'
 import { useState } from 'react'
 import { formatEuro } from '../lib/format'
 import { categoriesOf, type Scope } from '../lib/scope'
@@ -30,11 +30,13 @@ export default function PlacementSheet({
   state,
   transaction,
   onPick,
+  onDelete,
   onClose,
 }: {
   state: State
   transaction: Transaction | null
   onPick: (placement: Placement) => void
+  onDelete: () => void
   onClose: () => void
 }) {
   return (
@@ -49,13 +51,17 @@ export default function PlacementSheet({
             onPick(placement)
             onClose()
           }}
+          onDelete={() => {
+            onDelete()
+            onClose()
+          }}
         />
       )}
     </Sheet>
   )
 }
 
-function PlacementChoices({ state, transaction, onChoose }: { state: State; transaction: Transaction; onChoose: (placement: Placement) => void }) {
+function PlacementChoices({ state, transaction, onChoose, onDelete }: { state: State; transaction: Transaction; onChoose: (placement: Placement) => void; onDelete: () => void }) {
   const [query, setQuery] = useState('')
   // Les dépenses se COCHENT : une ou plusieurs (un prélèvement pour la cantine et le périscolaire,
   // pour trois contrats d'un même assureur), puis « Ranger ». Plusieurs, l'opération se partage au
@@ -146,6 +152,7 @@ function PlacementChoices({ state, transaction, onChoose }: { state: State; tran
           })}
         </ul>
       )}
+      <DeleteButton withLabel label="Supprimer l’opération" confirmLabel="Confirmer : supprimer l’opération" onDelete={onDelete} />
       {/* Collé au bas de la feuille : ce qui est coché, et « Ranger ». */}
       {picked.length > 0 && (
         <div className="split-parts">

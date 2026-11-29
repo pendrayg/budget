@@ -290,6 +290,11 @@ export function placeTransaction(state: State, transactionId: string, placement:
   }
 }
 
+/** Supprime une opération (une ligne mal lue sur une capture, un doublon). Ce qu'on a appris reste. */
+export function removeTransaction(state: State, transactionId: string): State {
+  return { ...state, transactions: state.transactions.filter((t) => t.id !== transactionId) }
+}
+
 /** Supprime les opérations d'un mois d'un compte (un relevé importé par erreur). Ce qu'on a appris reste. */
 export function removeMonth(state: State, month: Month, scope: Scope = null): State {
   return { ...state, transactions: state.transactions.filter((t) => !(t.date.startsWith(month) && (t.owner ?? null) === scope)) }
