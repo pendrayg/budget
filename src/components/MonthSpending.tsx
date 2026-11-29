@@ -1,7 +1,8 @@
-import { DeleteButton } from '../ds'
+import { DeleteButton, IconButton } from '../ds'
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { formatEuro, formatEuroDelta } from '../lib/format'
 import { monthLabel } from '../lib/month'
-import { displayLabel, removeMonth, shares, spendingSummary, type SpendingSummary } from '../lib/spending'
+import { displayLabel, removeMonth, removeTransaction, shares, spendingSummary, type SpendingSummary } from '../lib/spending'
 import type { CategoryIcon, Month, State, Transaction } from '../lib/types'
 import GlyphIconButton from './GlyphIconButton'
 import { categoriesOf, type Scope } from '../lib/scope'
@@ -27,7 +28,23 @@ const SPLIT_ICON: CategoryIcon = { name: 'md-call_split', code: 'f00fb' }
  * si elle n'en a pas, un éclair pour un imprévu, une tirelire pour l'épargne, un sens interdit
  * pour ce qui n'est pas une dépense) — le nom, lui, est dans le libellé du bouton.
  */
-function TransactionRow({ transaction, state, unsorted, onPlace }: { transaction: Transaction; state: State; unsorted: boolean; onPlace: (transaction: Transaction) => void }) {
+function TransactionRow({
+  transaction,
+  state,
+  unsorted,
+  onPlace,
+  open,
+  onOpen,
+  onDelete,
+}: {
+  transaction: Transaction
+  state: State
+  unsorted: boolean
+  onPlace: (transaction: Transaction) => void
+  open: boolean
+  onOpen: (open: boolean) => void
+  onDelete: () => void
+}) {
   const expense = transaction.categoryId ? state.categories.find((c) => c.id === transaction.categoryId) : undefined
   // Répartie : chaque dépense et sa part, dans le libellé du bouton.
   const parts = transaction.splits?.map((part) => `${state.categories.find((c) => c.id === part.categoryId)?.name ?? '?'} ${formatEuro(part.amount)}`).join(', ')
@@ -37,15 +54,102 @@ function TransactionRow({ transaction, state, unsorted, onPlace }: { transaction
   const tone = unsorted ? '' : transaction.unplanned ? (transaction.amount > 0 ? ' spend-over' : ' spend-under') : ''
   const label = `Ranger ${displayLabel(transaction.label)}, ${formatEuro(transaction.amount)}${where ? ` : ${where.toLowerCase()}` : ''}`
   return (
-    <li className={`tx-row${unsorted ? ' tx-unsorted' : ''}`}>
-      <span className="tx-date muted">{day(transaction.date)}</span>
-      <span className="tx-label">
-        {displayLabel(transaction.label)}
-        {transaction.detail && <small className="muted"> · {transaction.detail}</small>}
-        {transaction.provisional && <small className="muted"> · provisoire</small>}
-      </span>
-      <span className={`numeric${tone}`}>{transaction.amount < 0 ? `+${formatEuro(-transaction.amount)}` : formatEuro(transaction.amount)}</span>
-      <GlyphIconButton icon={icon} label={label} title={where} onClick={() => onPlace(transaction)} />
+    <SwipeRow
+      open={open}
+      onOpen={onOpen}
+      action={<IconButton icon="delete" tone="danger" label={`Supprimer ${displayLabel(transaction.label)}, ${formatEuro(transaction.amount)}`} onClick={onDelete} />}
+    >
+      <div className={`tx-row${unsorted ? ' tx-unsorted' : ''}`}>
+        <span className="tx-date muted">{day(transaction.date)}</span>
+        <span className="tx-label">
+          {displayLabel(transaction.label)}
+          {transaction.detail && <small className="muted"> · {transaction.detail}</small>}
+          {transaction.provisional && <small className="muted"> · provisoire</small>}
+        </span>
+        <span className={`numeric${tone}`}>{transaction.amount < 0 ? `+${formatEuro(-transaction.amount)}` : formatEuro(transaction.amount)}</span>
+        <GlyphIconButton icon={icon} label={label} title={where} onClick={() => onPlace(transaction)} />
+      </div>
+    </SwipeRow>
+  )
+}
+
+/**
+ * Une ligne qui GLISSE vers la gauche pour montrer son bouton caché (la corbeille). Le geste dit
+ * déjà qu'on veut supprimer : un appui sur la corbeille supprime. Un appui sur la ligne ouverte, ou
+ * l'ouverture d'une autre, la referme. Le défilement vertical reste au navigateur (`touch-action:
+ * pan-y`). Au clavier, la corbeille prend le focus : la ligne s'ouvre.
+ */
+function SwipeRow({ open, onOpen, action, children }: { open: boolean; onOpen: (open: boolean) => void; action: ReactNode; children: ReactNode }) {
+  const actionRef = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ x: number; y: number; from: number; moving: boolean; moved: boolean } | null>(null)
+  const [offset, setOffset] = useState<number | null>(null)
+  // La place de la corbeille, mesurée au début du geste.
+  const [reveal, setReveal] = useState(60)
+  const measure = () => {
+    const width = (actionRef.current?.offsetWidth ?? 50) + 10
+    setReveal(width)
+    return width
+  }
+  const at = offset ?? (open ? -reveal : 0)
+  const down = (event: PointerEvent) => {
+    const width = measure()
+    drag.current = { x: event.clientX, y: event.clientY, from: open ? -width : 0, moving: false, moved: false }
+  }
+  const move = (event: PointerEvent<HTMLLIElement>) => {
+    const d = drag.current
+    if (!d) return
+    const dx = event.clientX - d.x
+    const dy = event.clientY - d.y
+    if (!d.moving) {
+      // Vertical d'abord : c'est un défilement, pas un glissement.
+      if (!d.moved && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) drag.current = null
+      else if (Math.abs(dx) > 10) {
+        d.moving = d.moved = true
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }
+      return
+    }
+    setOffset(Math.max(-reveal, Math.min(0, d.from + dx)))
+  }
+  const up = () => {
+    const d = drag.current
+    if (d?.moving) {
+      d.moving = false
+      onOpen(at < -reveal / 2)
+    } else if (d && !d.moved) drag.current = null
+    setOffset(null)
+  }
+  return (
+    <li
+      className="tx-swipe"
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onClickCapture={(event) => {
+        // Un glissement n'est pas un appui ; un appui sur la ligne ouverte la referme.
+        const moved = drag.current?.moved === true
+        drag.current = null
+        if (moved || (open && !actionRef.current?.contains(event.target as Node))) {
+          event.preventDefault()
+          event.stopPropagation()
+          if (!moved) onOpen(false)
+        }
+      }}
+    >
+      <div className={`tx-swipe-track${offset === null ? '' : ' tx-swipe-dragging'}`} style={{ transform: `translateX(${at}px)` }}>
+        {children}
+        <div
+          className="tx-swipe-action"
+          ref={actionRef}
+          onFocus={() => {
+            measure()
+            onOpen(true)
+          }}
+        >
+          {action}
+        </div>
+      </div>
     </li>
   )
 }
@@ -60,6 +164,7 @@ export default function MonthSpending({ state, month, scope, update, onPlace }: 
   const summary = spendingSummary(state, month, scope)
   const unsorted = new Set(summary.unsorted.map((t) => t.id))
   const here = new Set(categoriesOf(state, scope).map((category) => category.id))
+  const [openId, setOpenId] = useState<string | null>(null)
   const transactions = state.transactions
     .filter((t) => t.date.startsWith(month) && ((t.owner ?? null) === scope || shares(t).some((part) => here.has(part.categoryId))))
     .sort((a, b) => b.date.localeCompare(a.date) || a.label.localeCompare(b.label))
@@ -68,7 +173,19 @@ export default function MonthSpending({ state, month, scope, update, onPlace }: 
       <SpendingRecap summary={summary} />
       <ul className="tx-list">
         {transactions.map((t) => (
-          <TransactionRow key={t.id} transaction={t} state={state} unsorted={unsorted.has(t.id)} onPlace={onPlace} />
+          <TransactionRow
+            key={t.id}
+            transaction={t}
+            state={state}
+            unsorted={unsorted.has(t.id)}
+            onPlace={onPlace}
+            open={openId === t.id}
+            onOpen={(open) => setOpenId(open ? t.id : null)}
+            onDelete={() => {
+              setOpenId(null)
+              update((s) => removeTransaction(s, t.id))
+            }}
+          />
         ))}
       </ul>
       <div className="form-actions">

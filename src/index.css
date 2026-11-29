@@ -1180,6 +1180,36 @@ body,
   font-size: 14px;
 }
 
+/* Une opération glisse vers la gauche pour montrer sa corbeille, cachée hors du cadre. Le cadre
+   déborde de 8 px pour ne pas rogner les ombres des boutons. */
+.tx-swipe {
+  overflow: hidden;
+  margin: -8px;
+  padding: 8px;
+  touch-action: pan-y;
+}
+
+.tx-swipe-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: transform 0.2s ease;
+}
+
+.tx-swipe-dragging {
+  transition: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tx-swipe-track > .tx-row {
+  flex: 0 0 100%;
+}
+
+.tx-swipe-action {
+  flex: 0 0 auto;
+}
+
 .tx-label {
   min-width: 0;
   overflow-wrap: anywhere;

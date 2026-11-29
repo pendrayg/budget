@@ -6,7 +6,7 @@ import { monthLabel, monthRange, shortMonthLabel } from '../lib/month'
 import { isSolo } from '../lib/people'
 import { incomeOf, incomeTotal } from '../lib/prorata'
 import type { Scope } from '../lib/scope'
-import { budgetSpendingMonths, importStatement, placeTransaction, removeTransaction, spendingSummary, type Placement } from '../lib/spending'
+import { budgetSpendingMonths, importStatement, placeTransaction, spendingSummary, type Placement } from '../lib/spending'
 import { parseStatement } from '../lib/statement'
 import { dueAt, incomeHistory, monthSummary, personalTotal, type MonthSummary } from '../lib/summary'
 import type { Month, Person, State } from '../lib/types'
@@ -321,9 +321,6 @@ export default function MonthsView({
         transaction={placingTransaction}
         onPick={(placement: Placement) => {
           if (placing) update((s) => placeTransaction(s, placing, placement, nowIso()))
-        }}
-        onDelete={() => {
-          if (placing) update((s) => removeTransaction(s, placing))
         }}
         onClose={() => setPlacing(null)}
       />

@@ -218,7 +218,7 @@ rangées au même endroit suivent la correction, sauf celles qu'on y a rangées 
 contrat d'un même assureur), et les relevés suivants vont au nouvel endroit.
 Réimporter un relevé n'ajoute rien : une opération est reconnue à sa date, son montant, son
 libellé et son rang parmi les identiques. Un relevé d'avant le premier budget saisi se compare à
-ce premier budget. Un mois importé par erreur se supprime au bas de son dépli ; une seule opération (un doublon, une ligne mal lue sur une capture), au bas de la feuille où on la range.
+ce premier budget. Un mois importé par erreur se supprime au bas de son dépli ; une seule opération (un doublon, une ligne mal lue sur une capture), en glissant sa ligne vers la gauche : la corbeille apparaît, un appui supprime.
 
 **Les dépenses annuelles** (taxe foncière, lotissement, assurances…) sont celles des catégories
 **à épargner** : le budget les montre mensualisées ; le total d'une telle catégorie est ce qu'il
