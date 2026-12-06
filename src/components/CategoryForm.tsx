@@ -113,7 +113,12 @@ function draftFrom(state: State, categoryId: string | null, month: Month, groupI
     start: project?.start ?? '',
     end: project?.target ?? '',
     payment: project?.payment ?? 'due',
-    items: amount.kind === 'items' ? amount.items.map((item) => ({ id: createId(), label: item.label, amount: item.amount, period: item.period ?? 'monthly' })) : [blankItem()],
+    // Au total, les lignes de son projet (dont la somme fait le total) ; en items, les siens.
+    items: project
+      ? project.items.map((item) => ({ id: item.id, label: item.label, amount: item.amount, period: 'monthly' as const }))
+      : amount.kind === 'items'
+        ? amount.items.map((item) => ({ id: createId(), label: item.label, amount: item.amount, period: item.period ?? 'monthly' }))
+        : [blankItem()],
     // Par défaut, les jours d'école : du lundi au vendredi, hors jours fériés.
     days: amount.kind === 'days' ? amount.days : [1, 2, 3, 4, 5],
     skipPublicHolidays: amount.kind === 'days' ? (amount.skipPublicHolidays ?? false) : true,
@@ -212,7 +217,8 @@ export default function CategoryForm({
     const id = categoryId ?? createId()
     // Au total : la dépense d'un projet, dont la mensualité se recale (cf. `budgetExpenseTotal`).
     if (d.kind === 'total' && d.end !== '') {
-      const expense = { categoryId: id, name: d.name.trim(), ...(d.icon ? { icon: d.icon } : {}), total: d.value ?? 0, ...(d.start ? { start: d.start } : {}), end: d.end, ...(d.payment === 'monthly' ? { payment: 'monthly' as const } : {}), groupId: d.groupId }
+      const items = d.items.filter((item) => item.amount !== null).map((item) => ({ id: item.id, label: item.label.trim(), amount: item.amount ?? 0 }))
+      const expense = { categoryId: id, name: d.name.trim(), ...(d.icon ? { icon: d.icon } : {}), total: d.value ?? 0, items, ...(d.start ? { start: d.start } : {}), end: d.end, ...(d.payment === 'monthly' ? { payment: 'monthly' as const } : {}), groupId: d.groupId }
       update((current) => budgetExpenseTotal(current, expense, d.from, now))
       return
     }
@@ -564,9 +570,33 @@ function TotalField({ uid, draft, month, state, categoryId, onChange }: { uid: s
   // Comme le budget (cf. `syncProjectBudget`) : la mensualité répartit ce qui restait à payer au début du mois.
   const before = project ? projectSaved(state, project, addMonths(month, -1)) : 0
   const monthly = draft.end !== '' && draft.end >= from ? projectMonthly(draft.value ?? 0, before, from, draft.end) : null
+  // Les lignes (les forfaits, la location…) : leur somme fait le total.
+  const setItems = (items: DraftItem[]) => {
+    const amounts = items.filter((item) => item.amount !== null)
+    onChange({ ...draft, items, value: amounts.length > 0 ? Math.round(amounts.reduce((sum, item) => sum + (item.amount ?? 0), 0) * 100) / 100 : null })
+  }
   return (
     <>
-      <NumberField id={`${uid}-value`} value={draft.value} placeholder="0,00" suffix="au total" onChange={(value) => onChange({ ...draft, value })} />
+      <ul className="items">
+        {draft.items.map((item, index) => (
+          <li className="item-row" key={item.id}>
+            <Input
+              aria-label={`Libellé de la ligne ${index + 1}`}
+              placeholder="Libellé"
+              value={item.label}
+              onChange={(event) => setItems(draft.items.map((i) => (i.id === item.id ? { ...i, label: event.target.value } : i)))}
+            />
+            <NumberField id={`${uid}-line-${item.id}`} value={item.amount} placeholder="0,00" onChange={(amount) => setItems(draft.items.map((i) => (i.id === item.id ? { ...i, amount } : i)))} />
+            <DeleteButton label={`Retirer la ligne ${index + 1}`} disabled={draft.items.length === 1} onDelete={() => setItems(draft.items.filter((i) => i.id !== item.id))} />
+          </li>
+        ))}
+        <li>
+          <Button size="sm" icon="plus" onClick={() => setItems([...draft.items, blankItem()])}>
+            Une ligne
+          </Button>
+        </li>
+      </ul>
+      <p className="field-hint muted">{draft.value === null ? 'Saisissez au moins un montant.' : `${formatEuro(draft.value)} au total.`}</p>
       <div className="field">
         <label htmlFor={`${uid}-start`}>Début</label>
         <MonthInput id={`${uid}-start`} value={draft.start} placeholder="Dès maintenant" onChange={(start) => onChange({ ...draft, start })} />

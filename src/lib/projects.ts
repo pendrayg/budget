@@ -2,7 +2,7 @@ import { addCategory, budgetAt, editCategory, upsertVersion, versionMonthly, ver
 import { addMonths, monthsBetween } from './month'
 import { categoryScope, inScope, scopePrefix } from './scope'
 import { amountIn, spendingMonths, spendingSummary } from './spending'
-import type { Amount, BudgetGroup, BudgetVersion, CategoryIcon, Month, Project, State } from './types'
+import type { Amount, BudgetGroup, BudgetVersion, CategoryIcon, Month, Project, ProjectItem, State } from './types'
 
 /**
  * Un projet qu'on ÉPARGNE : avec une date cible, il devient une dépense d'une catégorie à épargner
@@ -182,6 +182,8 @@ export interface DatedExpense {
   name: string
   icon?: CategoryIcon
   total: number
+  /** Ses lignes (les forfaits, la location…), dont la somme fait le total : celles du projet. */
+  items?: ProjectItem[]
   start?: Month
   end: Month
   payment?: 'monthly'
@@ -209,7 +211,13 @@ export function budgetExpenseTotal(state: State, expense: DatedExpense, month: M
     else if (current.groupId !== group.id || versionsOf(next, expense.categoryId).some((v) => v.from > month && v.groupId !== group.id)) next = moveExpenseGroup(next, expense.categoryId, group, month, now)
   }
   const previous = next.projects.find((p) => p.budget?.categoryId === expense.categoryId)
-  const items = previous && Math.abs(projectTotal(previous) - expense.total) < 0.005 ? previous.items : [{ id: `${expense.categoryId}-total`, label: '', amount: expense.total }]
+  // Ses lignes, données ; sinon celles d'avant, si le total n'a pas bougé ; sinon une ligne au total.
+  const items =
+    expense.items && expense.items.length > 0
+      ? expense.items
+      : previous && Math.abs(projectTotal(previous) - expense.total) < 0.005
+        ? previous.items
+        : [{ id: `${expense.categoryId}-total`, label: '', amount: expense.total }]
   const owner = group.owner
   const project: Project = {
     id: previous?.id ?? `${scopePrefix(owner ?? null)}${expense.categoryId}-projet`,

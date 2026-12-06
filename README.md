@@ -310,8 +310,8 @@ deux comptes y fait deux jeux d'opérations distincts.
 
 ### Les projets
 
-Une dépense du budget peut se saisir au **Total** (dernière périodicité du formulaire) : un
-montant à répartir entre une date de **début** (vide, dès ce mois-ci) et une date de **fin**, payé
+Une dépense du budget peut se saisir au **Total** (dernière périodicité du formulaire) : des
+lignes (libellé, montant : les forfaits, la location, le péage…) dont la somme fait un total à répartir entre une date de **début** (vide, dès ce mois-ci) et une date de **fin**, payé
 **à l'échéance** (on met de côté, on paie en partant) ou **mensuel** (prélevé chaque mois sur le
 compte ; passer en « Mensuel » range la dépense dans une catégorie courante, de même répartition
 si possible). Sa mensualité répartit ce qui reste à payer jusqu'à la fin, et le formulaire la dit

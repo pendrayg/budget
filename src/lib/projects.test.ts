@@ -264,6 +264,18 @@ describe('une dépense au total, entre deux dates', () => {
     expect(unlinkExpenseTotal(state, 'impots').projects.some((p) => p.budget?.categoryId === 'impots')).toBe(false)
   })
 
+  it('garde ses lignes, même quand le total change', () => {
+    const items = [
+      { id: 'forfaits', label: 'Forfaits', amount: 300 },
+      { id: 'location', label: 'Location', amount: 100 },
+    ]
+    let state = budgetExpenseTotal(seedState(), { categoryId: 'ski', name: 'Ski', total: 400, items, end: '2027-01', groupId: SAVE }, '2026-10', T)
+    expect(state.projects.find((p) => p.budget?.categoryId === 'ski')?.items).toEqual(items)
+    const more = [...items, { id: 'peage', label: 'Péage', amount: 79 }]
+    state = budgetExpenseTotal(state, { categoryId: 'ski', name: 'Ski', total: 479, items: more, end: '2027-01', groupId: SAVE }, '2026-11', T)
+    expect(state.projects.find((p) => p.budget?.categoryId === 'ski')?.items).toEqual(more)
+  })
+
   it('change de catégorie à partir du mois, les mois d’avant restent', () => {
     let state = budgetExpenseTotal(seedState(), { categoryId: 'ski', name: 'Ski', total: 400, end: '2027-01', groupId: SAVE }, '2026-10', T)
     const current = state.groups.find((g) => !g.save && !g.owner)!
