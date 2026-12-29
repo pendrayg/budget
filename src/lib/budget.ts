@@ -73,6 +73,15 @@ export function editCategory(state: State, categoryId: string, changes: { name: 
   }
 }
 
+/** Pose (ou retire) ce qu'une dépense a déjà sur l'épargne au 1er d'un mois ; inchangé, l'état l'est aussi. */
+export function setOpening(state: State, categoryId: string, opening: Category['opening'], updatedAt: string): State {
+  const category = state.categories.find((c) => c.id === categoryId)
+  if (!category || (category.opening?.amount === opening?.amount && category.opening?.month === opening?.month)) return state
+  const { opening: _previous, ...rest } = category
+  const next = { ...rest, ...(opening ? { opening } : {}), updatedAt }
+  return { ...state, categories: state.categories.map((c) => (c.id === categoryId ? next : c)) }
+}
+
 /** Supprime une catégorie et toute son histoire. Pour effacer une erreur, pas pour archiver. */
 export function deleteCategory(state: State, categoryId: string): State {
   return {

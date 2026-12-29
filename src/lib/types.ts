@@ -89,6 +89,8 @@ export interface Category {
   name: string
   /** Affichée devant le nom, dans la ligne de la dépense. */
   icon?: CategoryIcon
+  /** Ce qu'elle avait déjà sur le compte épargne au 1er de ce mois (cf. savings.ts) ; saisi une fois. */
+  opening?: { amount: number; month: Month }
   updatedAt: string
 }
 

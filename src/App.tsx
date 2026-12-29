@@ -5,8 +5,8 @@ import CalculatorView from './components/CalculatorView'
 import HyperspaceOverlay from './components/HyperspaceOverlay'
 import IncomeSheet from './components/IncomeSheet'
 import MonthsView from './components/MonthsView'
-import ProjectsView from './components/ProjectsView'
 import ReminderNotice from './components/ReminderNotice'
+import SavingsView from './components/SavingsView'
 import ScopeSelector from './components/ScopeSelector'
 import SettingsView from './components/SettingsView'
 import { useSharedState } from './hooks/useSharedState'
@@ -23,7 +23,7 @@ type Section = 'budget' | 'mois' | 'calculatrice' | 'projets' | 'reglages'
  * BUDGET ouvre la marche : c'est la feuille qu'on consultait, ce que chacun verse ce mois-ci. Les
  * MOIS disent ce qui est entré et sorti : les revenus qui le nourrissent, et les dépenses (les
  * relevés importés) qui en font l'état des lieux, mois par mois. La calculatrice le prolonge à une
- * somme quelconque, les projets sont à part, et les réglages sont une destination comme une autre.
+ * somme quelconque, l'ÉPARGNE dit ce qui est de côté (enveloppes et projets), et les réglages sont une destination comme une autre.
  * Les saisies (un revenu, une catégorie, un projet) sont des ACTIONS : elles s'ouvrent en
  * feuille, pas en destination.
  */
@@ -31,7 +31,7 @@ const SECTIONS: MenuItem<Section>[] = [
   { id: 'budget', label: 'Budget', ariaLabel: 'Budget du mois', icon: 'bank' },
   { id: 'mois', label: 'Mois', ariaLabel: 'Revenus et dépenses, mois par mois', icon: 'arrow_up_down' },
   { id: 'calculatrice', label: 'Calcul', ariaLabel: 'Calculatrice de répartition', icon: 'chart_donut' },
-  { id: 'projets', label: 'Projets', ariaLabel: 'Projets ponctuels', icon: 'format_list_bulleted' },
+  { id: 'projets', label: 'Épargne', ariaLabel: 'Épargne : enveloppes et projets', icon: 'tray_arrow_down' },
   { id: 'reglages', label: 'Réglages', ariaLabel: 'Réglages', icon: 'cog' },
 ]
 
@@ -100,7 +100,7 @@ export default function App() {
     budget: <BudgetView state={shared.state} month={currentMonth()} scope={scope} update={shared.update} onEnterIncome={openIncome} />,
     mois: <MonthsView state={shared.state} month={currentMonth()} missing={missing} scope={scope} update={shared.update} onEnterMonth={openIncome} />,
     calculatrice: <CalculatorView state={shared.state} month={currentMonth()} />,
-    projets: <ProjectsView state={shared.state} scope={scope} update={shared.update} />,
+    projets: <SavingsView state={shared.state} scope={scope} update={shared.update} />,
     reglages: (
       <SettingsView
         state={shared.state}
@@ -150,7 +150,7 @@ export default function App() {
         </Slides>
 
         <Footer>
-          {/* Le sous-menu du budget, des dépenses et des projets, au-dessus du menu, près du pouce :
+          {/* Le sous-menu du budget, des dépenses et de l'épargne, au-dessus du menu, près du pouce :
               il ne se montre que sur ces trois écrans, dont il choisit le périmètre. */}
           {!solo && (current === 'budget' || current === 'mois' || current === 'projets') && <ScopeSelector state={shared.state} scope={scope} onChange={chooseScope} />}
           <MenuBar className="app-menu" label="Sections" items={sections} active={current} onSelect={setSection} />

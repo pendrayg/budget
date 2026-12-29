@@ -642,6 +642,23 @@ body,
 }
 
 /* La complétion d'un projet épargné : une piste creuse, remplie de ce qui est déjà de côté. */
+.savings-total .numeric {
+  margin-left: 6px;
+  font-size: 18px;
+  color: var(--color-text);
+}
+
+.savings-total .numeric.spend-over {
+  color: var(--color-danger);
+}
+
+/* Ce qu'une dépense a déjà de côté : le montant, et le mois où il vaut. */
+.opening-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+}
+
 .project-hint {
   display: flex;
   flex-direction: column;

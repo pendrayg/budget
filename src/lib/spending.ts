@@ -376,11 +376,12 @@ const OVER = 0.005
  * suivant dépassent de 20 € — le dépassement reste —, un troisième trajet dans l'année dépasse.
  * L'enveloppe part de la première version de la dépense, ou du premier relevé du compte s'il est
  * plus tard : avant, on ne sait pas ce qui a été payé. Un paiement rangé là d'avant la première
- * version la fait partir de lui, sur ce premier budget.
+ * version la fait partir de lui, sur ce premier budget. `renewal` est le prochain mois où une
+ * période y rapporte ; absent si le budget s'arrête avant.
  */
-function judgedAsEnvelope(state: State, categoryId: string, month: Month, scope: Scope) {
+export function judgedAsEnvelope(state: State, categoryId: string, month: Month, scope: Scope) {
   const first = versionsOf(state, categoryId).find((version) => version.amount.kind !== 'none')
-  if (!first) return { months: 1, spent: 0, budget: 0 }
+  if (!first) return { months: 1, spent: 0, budget: 0, renewal: undefined }
   const paid = state.transactions.filter((t) => inCategory(t, categoryId))
   const firstPaid = paid.map((t) => t.date.slice(0, 7)).sort()[0]
   const firstStatement = spendingMonths(state, scope).at(-1)
@@ -396,17 +397,22 @@ function judgedAsEnvelope(state: State, categoryId: string, month: Month, scope:
     // paiement d'avant elle) ou la suit (le premier relevé).
     return index === 0 || versions[index].from < start ? start : versions[index].from
   }
-  let budget = 0
-  let months = 0
-  for (let at = start; at <= month; at = addMonths(at, 1)) {
+  const allowanceAt = (at: Month) => {
     const version = budgetAt(state, categoryId, at) ?? (at < first.from ? first : undefined)
     // Avant sa première version (un paiement d'avant), la dépense compte depuis le début de l'enveloppe.
     const anchor = version ? anchorOf(version) : start
-    if (version) budget += periodAllowance(version.amount, monthsBetween(anchor > at ? start : anchor, at) - 1, billedMonth(version, at))
+    return version ? periodAllowance(version.amount, monthsBetween(anchor > at ? start : anchor, at) - 1, billedMonth(version, at)) : 0
+  }
+  let budget = 0
+  let months = 0
+  for (let at = start; at <= month; at = addMonths(at, 1)) {
+    budget += allowanceAt(at)
     months += 1
   }
+  // La plus longue période fait deux ans : au-delà, plus rien ne viendra.
+  const renewal = Array.from({ length: 24 }, (_, index) => addMonths(month, index + 1)).find((at) => at >= start && allowanceAt(at) > 0)
   const spent = sum(paid.filter((t) => t.date.slice(0, 7) >= start && t.date.slice(0, 7) <= month).map((t) => amountIn(t, categoryId)))
-  return { months: Math.max(1, months), spent, budget }
+  return { months: Math.max(1, months), spent, budget, renewal }
 }
 
 /**

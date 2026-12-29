@@ -1,7 +1,8 @@
-import { addCategory, budgetAt, editCategory, upsertVersion, versionMonthly, versionsOf } from './budget'
+import { addCategory, budgetAt, editCategory, upsertVersion, versionsOf } from './budget'
 import { addMonths, monthsBetween } from './month'
-import { categoryScope, inScope, scopePrefix } from './scope'
-import { amountIn, spendingMonths, spendingSummary } from './spending'
+import { savedFor } from './savings'
+import { inScope, scopePrefix } from './scope'
+import { amountIn } from './spending'
 import type { Amount, BudgetGroup, BudgetVersion, CategoryIcon, Month, Project, ProjectItem, State } from './types'
 
 /**
@@ -41,7 +42,7 @@ export function projectMonthly(total: number, saved: number, from: Month, target
 
 /**
  * Ce qui est fait pour un projet, des mois importés jusqu'à `upTo` compris : l'épargne réalisée
- * (sa mensualité au prorata du versement vers l'épargne), ou ce qui est déjà PAYÉ — les opérations
+ * (sa mensualité au prorata du versement vers l'épargne, plus son solde de départ), ou ce qui est déjà PAYÉ — les opérations
  * rangées sur lui —, le plus grand des deux. Un achat payé avec l'argent mis de côté ne compte pas
  * deux fois ; un projet qui se paie en plusieurs fois (une régularisation d'impôts) avance de
  * chaque prélèvement.
@@ -50,25 +51,7 @@ export function projectSaved(state: State, project: Project, upTo: Month): numbe
   const categoryId = project.budget?.categoryId
   if (!categoryId) return 0
   const paid = state.transactions.filter((t) => t.date.slice(0, 7) <= upTo).reduce((sum, t) => sum + amountIn(t, categoryId), 0)
-  return cents(Math.max(savedFromTransfers(state, categoryId, upTo), paid))
-}
-
-/** L'épargne réalisée : chaque mois importé, la mensualité au prorata du versement vers l'épargne. */
-function savedFromTransfers(state: State, categoryId: string, upTo: Month): number {
-  const first = versionsOf(state, categoryId)[0]
-  if (!first) return 0
-  const scope = categoryScope(state, categoryId)
-  const imported = new Set(spendingMonths(state, scope))
-  let saved = 0
-  for (let month = first.from; month <= upTo; month = addMonths(month, 1)) {
-    if (!imported.has(month)) continue
-    const version = budgetAt(state, categoryId, month)
-    const monthly = version ? versionMonthly(version, month) : 0
-    if (monthly <= 0) continue
-    const { transferred, toSave } = spendingSummary(state, month, scope).savings
-    if (toSave > 0) saved += monthly * Math.min(1, Math.max(0, transferred) / toSave)
-  }
-  return saved
+  return cents(Math.max(savedFor(state, categoryId, upTo), paid))
 }
 
 /** Le mois où l'épargne d'un projet part, vue de `month` : ce mois-ci, ou sa date de début si elle est plus tard. */
@@ -80,6 +63,15 @@ export function savingStart(project: Project, month: Month): Month {
 export function isProjectSaving(state: State, project: Project, month: Month): boolean {
   const version = project.budget ? budgetAt(state, project.budget.categoryId, savingStart(project, month)) : undefined
   return version !== undefined && version.amount.kind !== 'none'
+}
+
+export type ProjectStage = 'wish' | 'ongoing' | 'done'
+
+/** Où en est un projet : une ENVIE (pas au budget, ou arrêté avant sa fin), EN COURS, ou TERMINÉ (au budget, sa cible passée). */
+export function projectStage(state: State, project: Project, month: Month): ProjectStage {
+  if (!project.budget) return 'wish'
+  if (project.target && project.target < month) return 'done'
+  return isProjectSaving(state, project, month) ? 'ongoing' : 'wish'
 }
 
 /** La catégorie où le projet s'épargne : celle de la dernière version de sa dépense. */

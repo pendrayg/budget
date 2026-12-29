@@ -234,7 +234,8 @@ function categories(value: unknown): Category[] {
     if (!isRecord(item) || typeof item.id !== 'string' || item.id === '' || seen.has(item.id)) continue
     seen.add(item.id)
     const icon = categoryIcon(item.icon)
-    result.push({ id: item.id, name: text(item.name, 'Sans nom'), ...(icon ? { icon } : {}), updatedAt: stamp(item.updatedAt) })
+    const opening = isRecord(item.opening) && finite(item.opening.amount) && isMonth(item.opening.month) ? { amount: item.opening.amount, month: item.opening.month } : undefined
+    result.push({ id: item.id, name: text(item.name, 'Sans nom'), ...(icon ? { icon } : {}), ...(opening ? { opening } : {}), updatedAt: stamp(item.updatedAt) })
   }
   return result
 }

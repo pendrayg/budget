@@ -280,7 +280,7 @@ le revenu moyen moins ce budget.
 
 ### Les budgets et comptes personnels
 
-Sur le budget, les mois (pour leurs dépenses) et les projets, un sous-menu **Foyer / Alice / Bruno** (une pastille
+Sur le budget, les mois (pour leurs dépenses) et l'épargne, un sous-menu **Foyer / Alice / Bruno** (une pastille
 par personne, sur deux lignes à partir de trois), en bas au-dessus du menu, choisit le budget :
 le foyer, ou celui de l'une des personnes. Le choix vaut pour les trois écrans, et ce
 téléphone le retient. Un budget personnel a ses propres catégories et dépenses, que sa personne
@@ -308,6 +308,24 @@ ceux de son relevé et ceux où une opération d'un autre compte est rangée che
 apprend ses propres marchands (une règle peut ranger au foyer), et un même relevé importé dans
 deux comptes y fait deux jeux d'opérations distincts.
 
+### L'épargne : enveloppes et projets
+
+La feuille `Épargne` dit ce qui est **de côté**, et pour quoi, pour le foyer ou une personne. Deux
+sortes de dépenses y vivent, avec le même moteur (`src/lib/savings.ts`) :
+- les **enveloppes**, des charges qui reviennent (le coiffeur, les cadeaux, la taxe foncière) :
+  toute dépense d'une catégorie à épargner qui n'est pas un projet. À droite, son **disponible** ;
+  dessous, ce qu'il **reste à dépenser** de sa période, le même jugement que le récap du mois ;
+- les **projets**, qui mènent un total à une date : en cours, puis les **envies** (pas au budget),
+  puis les terminés, repliés.
+
+Le disponible est le solde de départ, plus les versements, moins le payé. Un versement est la
+mensualité d'un mois importé, au prorata de ce qui a été viré vers l'épargne (plafonné à 100 %).
+Un retour d'argent de l'épargne (« Versement épargne » négatif) n'y compte pas : le paiement qu'il
+couvre est déjà retiré de son enveloppe. Le solde de départ se saisit une fois, dans le formulaire
+de la dépense : **Déjà de côté**, au 1er d'un mois ; ce qui est d'avant ne compte plus. Le total,
+en tête, se compare au compte épargne. Un projet payé chaque mois sur le compte courant montre ce
+qui est payé, et ne compte pas dans ce total.
+
 ### Les projets
 
 Une dépense du budget peut se saisir au **Total** (dernière périodicité du formulaire) : des
@@ -319,9 +337,9 @@ si possible). Sa mensualité répartit ce qui reste à payer jusqu'à la fin, et
 changement. Sous le capot, c'est un projet (ci-dessous) : la dépense au total EST la dépense d'un
 projet, et revenir à une autre périodicité la rend à une dépense comme une autre.
 
-La feuille `Projets` est la liste des **envies** : les achats envisagés, en lignes, avec leur
-total, qui ne sont **pas au budget**. Mis au budget, un projet y devient une dépense au total et ne
-se gère plus que dans le Budget ; arrêté avant sa fin, il revient dans les envies. Comme
+Les **envies** sont les achats envisagés, en lignes, avec leur total, qui ne sont **pas au
+budget**. Mis au budget, un projet y devient une dépense au total, et passe « en cours » dans
+l'Épargne ; arrêté avant sa fin, il revient dans les envies. Comme
 le budget et les dépenses, les projets sont **du foyer ou d'une personne** : le même sous-menu
 choisit le périmètre, et un nouveau projet naît dans celui qui est choisi. Retirer une personne
 rapatrie ses projets avec le reste. Chaque projet porte la **brique** des projets devant son nom,
@@ -396,7 +414,7 @@ avance de chaque prélèvement, et un achat payé avec l'argent mis de côté ne
   fil de la saisie, dès que ce qui est saisi est valable (une catégorie a un nom et un montant).
   L'en-tête de la ligne suit aussitôt. Seule la création attend « Créer », pour qu'une catégorie ou
   un projet ne naisse pas à la première lettre tapée.
-- **Cinq destinations** dans la barre de menu : Budget, Mois, Calcul, Projets, Réglages — revenus
+- **Cinq destinations** dans la barre de menu : Budget, Mois, Calcul, Épargne, Réglages — revenus
   et dépenses partagent l'écran Mois, pour que la destination courante ait la place de dire son
   nom à côté de son icône (sur un écran de 440 px, sous les deux DS). Ce qui n'a pas encore de ligne — une nouvelle catégorie, un mois à saisir, un nouveau projet —
   s'ouvre en feuille (`<dialog>` natif), pas en destination.

@@ -2,7 +2,7 @@ import { Button, DeleteButton, DisclosureButton, FlatSelector, IconButton, Input
 import { useId, useState } from 'react'
 import { billable, billedMonth, datesIn, monthlyAmount, PERIOD_LABELS, PERIOD_SHORT } from '../lib/amount'
 import { isSchoolHoliday, publicHolidays, scheduledDays, scheduleWarning, SCHOOL_ZONES, WEEKDAY_NAMES, WEEKDAY_SHORT, WEEKDAYS } from '../lib/calendar'
-import { addCategory, budgetAt, deleteCategory, editCategory, moveCategory, removeVersion, upsertVersion, versionMonthly, versionsOf } from '../lib/budget'
+import { addCategory, budgetAt, deleteCategory, editCategory, moveCategory, removeVersion, setOpening, upsertVersion, versionMonthly, versionsOf } from '../lib/budget'
 import { createId, formatEuro, nowIso } from '../lib/format'
 import { addMonths, monthLabel, monthLabelOf } from '../lib/month'
 import { budgetExpenseTotal, projectCategoryIds, projectMonthly, projectSaved, projectTotal, unlinkExpenseTotal } from '../lib/projects'
@@ -95,6 +95,9 @@ interface Draft {
   end: Month | ''
   payment: Payment
   groupId: string
+  /** Ce qu'elle a déjà sur l'épargne, et au 1er de quel mois. */
+  opening: number | null
+  openingMonth: Month
   note: string
   from: Month
 }
@@ -127,6 +130,8 @@ function draftFrom(state: State, categoryId: string | null, month: Month, groupI
     dates: amount.kind === 'dates' ? amount.dates : [],
     billedNextMonth: version?.billedNextMonth === true,
     groupId: version?.groupId ?? groupId ?? state.groups[0]?.id ?? '',
+    opening: category?.opening?.amount ?? null,
+    openingMonth: category?.opening?.month ?? month,
     note: version?.note ?? '',
     from: month,
   }
@@ -169,8 +174,11 @@ export default function CategoryForm({
   update,
   onDone,
   groupId,
+  initialKind,
 }: {
   groupId?: string
+  /** La périodicité proposée à une nouvelle dépense : à l'année pour une enveloppe. */
+  initialKind?: Period
   categoryId: string | null
   month: Month
   state: State
@@ -178,7 +186,10 @@ export default function CategoryForm({
   onDone: () => void
 }) {
   const uid = useId()
-  const [draft, setDraft] = useState<Draft>(() => draftFrom(state, categoryId, month, groupId))
+  const [draft, setDraft] = useState<Draft>(() => {
+    const initial = draftFrom(state, categoryId, month, groupId)
+    return initialKind ? { ...initial, kind: initialKind, value: null } : initial
+  })
   const [choosingIcon, setChoosingIcon] = useState(false)
 
   const isNew = categoryId === null
@@ -210,25 +221,37 @@ export default function CategoryForm({
     return owner ? `${group.name} (${owner})` : group.name
   }
 
+  const isSaved = (d: Draft) => state.groups.find((g) => g.id === d.groupId)?.save === true
+
   /** Écrit le brouillon : la catégorie (nom, icône) et sa version du mois en cours. */
   const write = (d: Draft) => {
     const now = nowIso()
     const amount = toAmount(d)
     const id = categoryId ?? createId()
+    // Déjà de côté : seulement une dépense à épargner a quelque chose sur l'épargne.
+    const withOpening = (current: State) =>
+      isSaved(d) ? setOpening(current, id, d.opening === null ? undefined : { amount: d.opening, month: d.openingMonth }, now) : current
     // Au total : la dépense d'un projet, dont la mensualité se recale (cf. `budgetExpenseTotal`).
     if (d.kind === 'total' && d.end !== '') {
       const items = d.items.filter((item) => item.amount !== null).map((item) => ({ id: item.id, label: item.label.trim(), amount: item.amount ?? 0 }))
       const expense = { categoryId: id, name: d.name.trim(), ...(d.icon ? { icon: d.icon } : {}), total: d.value ?? 0, items, ...(d.start ? { start: d.start } : {}), end: d.end, ...(d.payment === 'monthly' ? { payment: 'monthly' as const } : {}), groupId: d.groupId }
-      update((current) => budgetExpenseTotal(current, expense, d.from, now))
+      update((current) => {
+        const total = (from: State) => budgetExpenseTotal(from, expense, d.from, now)
+        // Ce qui est déjà de côté baisse la mensualité : posé avant de la recaler. Une dépense qui
+        // naît n'existe qu'après, elle se recale une seconde fois.
+        const next = total(withOpening(current))
+        const opened = withOpening(next)
+        return opened === next ? next : total(opened)
+      })
       return
     }
     update((current) => {
       // La répartition et l'épargne sont celles de la catégorie : copiées pour les apps d'avant.
       const group = current.groups.find((g) => g.id === d.groupId)
       const version = { categoryId: id, from: d.from, groupId: d.groupId, splitKeyId: group?.splitKeyId ?? 'prorata', amount, save: group?.save ?? false, updatedAt: now, ...(d.billedNextMonth && billable(amount) ? { billedNextMonth: true } : {}), ...(d.note.trim() ? { note: d.note.trim() } : {}) }
-      if (isNew) return addCategory(current, { id, name: d.name.trim(), ...(d.icon ? { icon: d.icon } : {}), updatedAt: now }, version)
+      if (isNew) return withOpening(addCategory(current, { id, name: d.name.trim(), ...(d.icon ? { icon: d.icon } : {}), updatedAt: now }, version))
       // Plus au total : elle redevient une dépense comme une autre, sans son projet.
-      return upsertVersion(editCategory(unlinkExpenseTotal(current, id), id, { name: d.name.trim(), icon: d.icon }, now), version)
+      return withOpening(upsertVersion(editCategory(unlinkExpenseTotal(current, id), id, { name: d.name.trim(), icon: d.icon }, now), version))
     })
   }
 
@@ -361,6 +384,17 @@ export default function CategoryForm({
         <label htmlFor={`${uid}-group`}>Catégorie</label>
         <Select id={`${uid}-group`} options={groupOptions} value={draft.groupId} onChange={(event) => change({ ...draft, groupId: event.target.value })} />
       </div>
+
+      {/* À épargner : ce qu'il y a déjà sur le compte épargne pour elle, au 1er d'un mois. */}
+      {isSaved(draft) && (
+        <div className="opening-fields">
+          <NumberField id={`${uid}-opening`} label="Déjà de côté" value={draft.opening} placeholder="0,00" onChange={(opening) => change({ ...draft, opening })} />
+          <div className="field">
+            <label htmlFor={`${uid}-opening-month`}>Au 1er</label>
+            <MonthInput id={`${uid}-opening-month`} value={draft.openingMonth} onChange={(openingMonth) => openingMonth && change({ ...draft, openingMonth })} />
+          </div>
+        </div>
+      )}
 
       <div className="field">
         <label htmlFor={`${uid}-note`}>Note</label>
