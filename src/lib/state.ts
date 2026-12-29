@@ -226,6 +226,16 @@ function categoryIcon(value: unknown): CategoryIcon | null {
   return { name: value.name.slice(0, 80), code: value.code.toLowerCase() }
 }
 
+/** Le solde de départ. D'abord saisi « au 1er » d'un mois : c'est celui de la veille au soir. */
+function openingOf(value: unknown): Category['opening'] {
+  if (!isRecord(value) || !finite(value.amount)) return undefined
+  if (typeof value.date === 'string' && isDay(value.date)) return { amount: value.amount, date: value.date }
+  if (!isMonth(value.month)) return undefined
+  return { amount: value.amount, date: new Date(Date.parse(`${value.month}-01T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) }
+}
+
+const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+
 function categories(value: unknown): Category[] {
   if (!Array.isArray(value)) return []
   const seen = new Set<string>()
@@ -234,7 +244,7 @@ function categories(value: unknown): Category[] {
     if (!isRecord(item) || typeof item.id !== 'string' || item.id === '' || seen.has(item.id)) continue
     seen.add(item.id)
     const icon = categoryIcon(item.icon)
-    const opening = isRecord(item.opening) && finite(item.opening.amount) && isMonth(item.opening.month) ? { amount: item.opening.amount, month: item.opening.month } : undefined
+    const opening = openingOf(item.opening)
     result.push({ id: item.id, name: text(item.name, 'Sans nom'), ...(icon ? { icon } : {}), ...(opening ? { opening } : {}), updatedAt: stamp(item.updatedAt) })
   }
   return result

@@ -219,7 +219,7 @@ describe('dépenses annuelles et épargne', () => {
     expect(line.over).toBe(false)
   })
 
-  it('signale une dépense annuelle payée au-delà de son budget sur l’année glissante', () => {
+  it('signale une dépense annuelle payée au-delà de son budget sur l’année civile', () => {
     let state = importStatement(
       seedState(),
       [
@@ -236,8 +236,8 @@ describe('dépenses annuelles et épargne', () => {
     // Le mois suivant, sans paiement : la dépense dépasse encore sur l'année, mais le mois ne la montre pas.
     expect(spendingSummary(state, '2026-11').savings.sections.flatMap((s) => s.lines).find((l) => l.category.id === taxe())?.over).toBe(true)
     expect(spendingSummary(state, '2026-11').overCount).toBe(0)
-    // Treize mois plus tard, le paiement de janvier 2026 est sorti de l'année.
-    expect(spendingSummary(state, '2027-02').savings.sections.flatMap((s) => s.lines).find((l) => l.category.id === taxe())?.over).toBe(false)
+    // Au 1er janvier, tout repart.
+    expect(spendingSummary(state, '2027-01').savings.sections.flatMap((s) => s.lines).find((l) => l.category.id === taxe())?.over).toBe(false)
   })
 
   it('compte le versement du mois vers l’épargne face au « à épargner », et l’apprend', () => {
@@ -278,7 +278,7 @@ describe('imprévus hors catégorie', () => {
 })
 
 describe('dépense à épargner sur 2 ans', () => {
-  it('se juge sur vingt-quatre mois : le paiement de l’année où elle tombe ne dépasse pas', () => {
+  it('sert une fois en deux années civiles : le paiement de l’année où elle tombe ne dépasse pas', () => {
     const base = seedState()
     const taxe = base.categories.find((c) => c.name === 'Taxe foncière')!.id
     // La taxe foncière passe à 960 € tous les 2 ans (40 € par mois), à partir d'octobre 2026.
@@ -287,8 +287,12 @@ describe('dépense à épargner sur 2 ans', () => {
     state = importStatement(state, [{ date: '2026-10-15', label: 'PRLV SEPA DGFIP IMPOT FONCIER', amount: 960 }], 't').state
     state = placeTransaction(state, state.transactions[0].id, { categoryId: taxe }, 't2')
     const line = spendingSummary(state, '2026-10').savings.sections.flatMap((s) => s.lines).find((l) => l.category.id === taxe)!
-    expect(line.year).toEqual({ spent: 960, budget: 960, months: 1 })
+    expect(line.year).toEqual({ spent: 960, budget: 960 })
     expect(line.over).toBe(false)
+    // L'année d'après, il n'y a plus rien à dépenser ; celle d'après encore, de nouveau tout.
+    const budget = (month: string) => spendingSummary(state, month).savings.sections.flatMap((s) => s.lines).find((l) => l.category.id === taxe)!.year?.budget
+    expect(budget('2027-03')).toBe(0)
+    expect(budget('2028-01')).toBe(960)
   })
 })
 
@@ -363,16 +367,17 @@ describe('une dépense à épargner périodique', () => {
   }
   const line = (state: ReturnType<typeof bretagne>, month: string) => spendingSummary(state, month).savings.sections.flatMap((s) => s.lines).find((l) => l.category.id === 'bzh')!
 
-  it('se juge en enveloppe : 140 € puis 120 € le semestre suivant dépassent de 20 €, et le dépassement reste', () => {
+  it('se juge sur l’année entière, peu importe quand : 140 € puis 120 € dépassent de 20 €', () => {
     const state = trip(trip(bretagne(), '2026-01-10', 140), '2026-07-10', 120)
-    expect(line(state, '2026-01').year).toMatchObject({ spent: 140, budget: 120 })
-    expect(line(state, '2026-07').year).toMatchObject({ spent: 260, budget: 240 })
-    expect(line(state, '2026-07').over).toBe(true)
+    expect(line(state, '2026-01')).toMatchObject({ year: { spent: 140, budget: 240 }, over: false })
+    expect(line(state, '2026-07')).toMatchObject({ year: { spent: 260, budget: 240 }, over: true })
+    // Tout repart au 1er janvier, le dépassement aussi.
+    expect(line(state, '2027-01').year).toEqual({ spent: 0, budget: 240 })
   })
 
-  it('un trajet par semestre ne dépasse pas ; un troisième dans l’année, si', () => {
-    const twice = trip(trip(bretagne(), '2026-02-10', 120), '2026-08-10', 120)
-    expect(line(twice, '2026-08').over).toBe(false)
+  it('deux trajets dans le même semestre ne dépassent pas ; un troisième dans l’année, si', () => {
+    const twice = trip(trip(bretagne(), '2026-02-10', 120), '2026-03-10', 120)
+    expect(line(twice, '2026-03').over).toBe(false)
     expect(line(trip(twice, '2026-11-10', 120), '2026-11').over).toBe(true)
   })
 })

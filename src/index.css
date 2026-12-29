@@ -652,13 +652,6 @@ body,
   color: var(--color-danger);
 }
 
-/* Ce qu'une dépense a déjà de côté : le montant, et le mois où il vaut. */
-.opening-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 10px;
-}
-
 .project-hint {
   display: flex;
   flex-direction: column;

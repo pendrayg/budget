@@ -39,7 +39,7 @@ export const PERIOD_SHORT: Record<Period, string> = {
 
 /**
  * Comment juger ce qu'on a payé pour une dépense à épargner : sa période (3, 6, 12, 24 mois ; la
- * plus longue de ses items) pour une dépense PÉRIODIQUE, jugée en enveloppe (cf. `periodAllowance`
+ * plus longue de ses items) pour une dépense PÉRIODIQUE, jugée sur l'année civile (cf. `yearlyAmount`
  * et `spendingSummary`) ; `null` pour un montant au mois (ou par jour), jugé sur sa durée comme
  * l'épargne d'un projet.
  */
@@ -53,15 +53,16 @@ export function judgedMonths(amount: Amount): number | null {
 }
 
 /**
- * Ce qu'une dépense à épargner apporte à son enveloppe le `index`-ième mois depuis qu'on la suit
- * (0 le premier) : son montant au début de chacune de ses périodes — tous les six mois pour un
- * semestriel, chaque item à son rythme —, son prix du mois pour un montant au mois ou par jour.
+ * Le budget d'une dépense périodique pour une ANNÉE entière, quel que soit son rythme (120 € par
+ * semestre : 240 €) : `annual`, qui revient chaque année, et `biennial`, ses montants sur 2 ans, en
+ * entier — ce qui a servi l'année d'avant s'en retire (cf. `judgedOverYear`).
  */
-export function periodAllowance(amount: Amount, index: number, month: Month): number {
-  if (amount.kind === 'none') return 0
-  if (amount.kind === 'days' || amount.kind === 'dates') return monthlyAmount(amount, month)
-  if (amount.kind === 'items') return amount.items.reduce((sum, item) => sum + (index % PERIOD_DIVISOR[item.period ?? 'monthly'] === 0 ? item.amount : 0), 0)
-  return index % PERIOD_DIVISOR[amount.kind] === 0 ? amount.value : 0
+export function yearlyAmount(amount: Amount, month: Month): { annual: number; biennial: number } {
+  if (amount.kind === 'biennial') return { annual: 0, biennial: amount.value }
+  if (amount.kind !== 'items') return { annual: 12 * monthlyAmount(amount, month), biennial: 0 }
+  const biennial = amount.items.filter((item) => item.period === 'biennial')
+  const annual = amount.items.filter((item) => item.period !== 'biennial')
+  return { annual: 12 * monthlyAmount({ kind: 'items', items: annual }, month), biennial: biennial.reduce((sum, item) => sum + item.amount, 0) }
 }
 
 /**

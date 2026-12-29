@@ -4,8 +4,9 @@ import { billable, billedMonth, datesIn, monthlyAmount, PERIOD_LABELS, PERIOD_SH
 import { isSchoolHoliday, publicHolidays, scheduledDays, scheduleWarning, SCHOOL_ZONES, WEEKDAY_NAMES, WEEKDAY_SHORT, WEEKDAYS } from '../lib/calendar'
 import { addCategory, budgetAt, deleteCategory, editCategory, moveCategory, removeVersion, setOpening, upsertVersion, versionMonthly, versionsOf } from '../lib/budget'
 import { createId, formatEuro, nowIso } from '../lib/format'
-import { addMonths, monthLabel, monthLabelOf } from '../lib/month'
+import { addMonths, dayLabel, monthLabel, monthLabelOf, today } from '../lib/month'
 import { budgetExpenseTotal, projectCategoryIds, projectMonthly, projectSaved, projectTotal, unlinkExpenseTotal } from '../lib/projects'
+import { openingShare } from '../lib/savings'
 import { scopePrefix, type Scope } from '../lib/scope'
 import { sortedGroups } from '../lib/summary'
 import type { Amount, CategoryIcon, Month, Period, SchoolZone, State, Weekday } from '../lib/types'
@@ -95,9 +96,9 @@ interface Draft {
   end: Month | ''
   payment: Payment
   groupId: string
-  /** Ce qu'elle a déjà sur l'épargne, et au 1er de quel mois. */
+  /** Ce qu'elle a déjà sur l'épargne, et le jour où on l'a saisi. */
   opening: number | null
-  openingMonth: Month
+  openingDate: string
   note: string
   from: Month
 }
@@ -131,7 +132,7 @@ function draftFrom(state: State, categoryId: string | null, month: Month, groupI
     billedNextMonth: version?.billedNextMonth === true,
     groupId: version?.groupId ?? groupId ?? state.groups[0]?.id ?? '',
     opening: category?.opening?.amount ?? null,
-    openingMonth: category?.opening?.month ?? month,
+    openingDate: category?.opening?.date ?? today(),
     note: version?.note ?? '',
     from: month,
   }
@@ -230,7 +231,7 @@ export default function CategoryForm({
     const id = categoryId ?? createId()
     // Déjà de côté : seulement une dépense à épargner a quelque chose sur l'épargne.
     const withOpening = (current: State) =>
-      isSaved(d) ? setOpening(current, id, d.opening === null ? undefined : { amount: d.opening, month: d.openingMonth }, now) : current
+      isSaved(d) ? setOpening(current, id, d.opening === null ? undefined : { amount: d.opening, date: d.openingDate }, now) : current
     // Au total : la dépense d'un projet, dont la mensualité se recale (cf. `budgetExpenseTotal`).
     if (d.kind === 'total' && d.end !== '') {
       const items = d.items.filter((item) => item.amount !== null).map((item) => ({ id: item.id, label: item.label.trim(), amount: item.amount ?? 0 }))
@@ -385,14 +386,12 @@ export default function CategoryForm({
         <Select id={`${uid}-group`} options={groupOptions} value={draft.groupId} onChange={(event) => change({ ...draft, groupId: event.target.value })} />
       </div>
 
-      {/* À épargner : ce qu'il y a déjà sur le compte épargne pour elle, au 1er d'un mois. */}
+      {/* À épargner : ce qu'il y a dessus aujourd'hui, sur le compte épargne. */}
       {isSaved(draft) && (
-        <div className="opening-fields">
-          <NumberField id={`${uid}-opening`} label="Déjà de côté" value={draft.opening} placeholder="0,00" onChange={(opening) => change({ ...draft, opening })} />
-          <div className="field">
-            <label htmlFor={`${uid}-opening-month`}>Au 1er</label>
-            <MonthInput id={`${uid}-opening-month`} value={draft.openingMonth} onChange={(openingMonth) => openingMonth && change({ ...draft, openingMonth })} />
-          </div>
+        <div className="field">
+          <label htmlFor={`${uid}-opening`}>Déjà de côté</label>
+          <NumberField id={`${uid}-opening`} value={draft.opening} placeholder="0,00" onChange={(opening) => change({ ...draft, opening, openingDate: today() })} />
+          {draft.opening !== null && <p className="field-hint muted">Au {dayLabel(draft.openingDate)}</p>}
         </div>
       )}
 
@@ -603,7 +602,7 @@ function TotalField({ uid, draft, month, state, categoryId, onChange }: { uid: s
   const from = draft.start !== '' && draft.start > month ? draft.start : month
   // Comme le budget (cf. `syncProjectBudget`) : la mensualité répartit ce qui restait à payer au début du mois.
   const before = project ? projectSaved(state, project, addMonths(month, -1)) : 0
-  const monthly = draft.end !== '' && draft.end >= from ? projectMonthly(draft.value ?? 0, before, from, draft.end) : null
+  const monthly = draft.end !== '' && draft.end >= from ? projectMonthly(draft.value ?? 0, before, from, draft.end, categoryId ? openingShare(state, categoryId, from) : 0) : null
   // Les lignes (les forfaits, la location…) : leur somme fait le total.
   const setItems = (items: DraftItem[]) => {
     const amounts = items.filter((item) => item.amount !== null)

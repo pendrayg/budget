@@ -5,6 +5,7 @@ import { createId, formatEuro, nowIso } from '../lib/format'
 import { currentMonth, monthLabel } from '../lib/month'
 import { scopePrefix, type Scope } from '../lib/scope'
 import { activateProject, deleteProject, fitsPayment, isProjectSaving, projectGroup, projectMonthly, projectSaved, regroupProject, stopProject, syncProjectBudget } from '../lib/projects'
+import { openingShare } from '../lib/savings'
 import { sortedGroups } from '../lib/summary'
 import type { CategoryIcon, Month, State } from '../lib/types'
 import IconPicker from './IconPicker'
@@ -275,7 +276,7 @@ function ProjectSaving({
   const current = project.budget ? budgetAt(state, project.budget.categoryId, from) : undefined
   const monthly = current && current.amount.kind === 'monthly' ? current.amount.value : 0
   const reachable = target !== '' && target >= from && total > 0
-  const preview = reachable ? projectMonthly(total, saved, from, target) : 0
+  const preview = reachable ? projectMonthly(total, saved, from, target, project.budget ? openingShare(state, project.budget.categoryId, from) : 0) : 0
   const why =
     target === ''
       ? 'Donnez-lui une date cible pour l’épargner.'

@@ -73,10 +73,10 @@ export function editCategory(state: State, categoryId: string, changes: { name: 
   }
 }
 
-/** Pose (ou retire) ce qu'une dépense a déjà sur l'épargne au 1er d'un mois ; inchangé, l'état l'est aussi. */
+/** Pose (ou retire) ce qu'une dépense a sur l'épargne à une date ; inchangé, l'état l'est aussi. */
 export function setOpening(state: State, categoryId: string, opening: Category['opening'], updatedAt: string): State {
   const category = state.categories.find((c) => c.id === categoryId)
-  if (!category || (category.opening?.amount === opening?.amount && category.opening?.month === opening?.month)) return state
+  if (!category || (category.opening?.amount === opening?.amount && category.opening?.date === opening?.date)) return state
   const { opening: _previous, ...rest } = category
   const next = { ...rest, ...(opening ? { opening } : {}), updatedAt }
   return { ...state, categories: state.categories.map((c) => (c.id === categoryId ? next : c)) }

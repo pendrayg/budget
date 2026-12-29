@@ -1,5 +1,5 @@
 import { budgetAt, versionMonthly, versionsOf } from './budget'
-import { billedMonth, judgedMonths, periodAllowance } from './amount'
+import { judgedMonths, yearlyAmount } from './amount'
 import { addMonths, monthsBetween } from './month'
 import type { StatementLine } from './statement'
 import { categoryScope, scopePrefix, type Scope } from './scope'
@@ -318,10 +318,10 @@ export interface SpendingLine {
   /** Ce qui y a été dépensé ce mois-ci : ses opérations, les remboursements en moins. */
   spent: number
   transactions: Transaction[]
-  /** Une dépense À ÉPARGNER se juge sur l'année glissante : payé sur les douze mois finissant à
-   *  ce mois-ci, face à douze fois son mensuel — sur vingt-quatre pour un budget sur 2 ans.
-   *  Absent pour une dépense courante. */
-  year?: { spent: number; budget: number; months: number }
+  /** Une dépense À ÉPARGNER se juge sur l'année civile : payé depuis janvier, face au budget de
+   *  l'année — sur son total pour un projet, sur sa durée pour un montant au mois. Absent pour une
+   *  dépense courante. */
+  year?: { spent: number; budget: number }
   /** Au-delà de son budget : du mois pour une dépense courante, de l'année pour une à épargner. */
   over: boolean
 }
@@ -370,49 +370,18 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 const OVER = 0.005
 
 /**
- * Une dépense PÉRIODIQUE à épargner (trimestrielle, annuelle, en items…) se juge en ENVELOPPE :
- * chacune de ses périodes y apporte son montant, chaque paiement en retire ; elle dépasse quand
- * l'enveloppe passe sous zéro. Un trajet semestriel de 120 € : 140 € puis 120 € le semestre
- * suivant dépassent de 20 € — le dépassement reste —, un troisième trajet dans l'année dépasse.
- * L'enveloppe part de la première version de la dépense, ou du premier relevé du compte s'il est
- * plus tard : avant, on ne sait pas ce qui a été payé. Un paiement rangé là d'avant la première
- * version la fait partir de lui, sur ce premier budget. `renewal` est le prochain mois où une
- * période y rapporte ; absent si le budget s'arrête avant.
+ * Une dépense PÉRIODIQUE à épargner (trimestrielle, annuelle, en items…) est une ENVELOPPE, jugée
+ * sur l'ANNÉE CIVILE : son budget de l'année entière, peu importe quand on paie, face au payé depuis
+ * le 1er janvier. Un trajet de 120 € par semestre : deux trajets d'affilée ne dépassent pas, un
+ * troisième dans l'année, si. Tout repart au 1er janvier. Un montant sur 2 ans est disponible en
+ * entier, moins ce qu'il a déjà servi l'année d'avant : le payé au-delà de la part annuelle.
  */
-export function judgedAsEnvelope(state: State, categoryId: string, month: Month, scope: Scope) {
-  const first = versionsOf(state, categoryId).find((version) => version.amount.kind !== 'none')
-  if (!first) return { months: 1, spent: 0, budget: 0, renewal: undefined }
-  const paid = state.transactions.filter((t) => inCategory(t, categoryId))
-  const firstPaid = paid.map((t) => t.date.slice(0, 7)).sort()[0]
-  const firstStatement = spendingMonths(state, scope).at(-1)
-  const start = firstPaid && firstPaid < first.from ? firstPaid : firstStatement && firstStatement > first.from ? firstStatement : first.from
-  // Les périodes partent du début de l'enveloppe, ou du mois où la dépense a changé de rythme
-  // (de 50 € par mois à des items trimestriels) : un simple changement de montant ne les relance pas.
-  const versions = versionsOf(state, categoryId)
-  const rhythm = (index: number) => judgedMonths(versions[index].amount)
-  const anchorOf = (version: BudgetVersion) => {
-    let index = versions.indexOf(version)
-    while (index > 0 && rhythm(index - 1) === rhythm(index)) index -= 1
-    // Le rythme de la première version part du début de l'enveloppe, même s'il la précède (un
-    // paiement d'avant elle) ou la suit (le premier relevé).
-    return index === 0 || versions[index].from < start ? start : versions[index].from
-  }
-  const allowanceAt = (at: Month) => {
-    const version = budgetAt(state, categoryId, at) ?? (at < first.from ? first : undefined)
-    // Avant sa première version (un paiement d'avant), la dépense compte depuis le début de l'enveloppe.
-    const anchor = version ? anchorOf(version) : start
-    return version ? periodAllowance(version.amount, monthsBetween(anchor > at ? start : anchor, at) - 1, billedMonth(version, at)) : 0
-  }
-  let budget = 0
-  let months = 0
-  for (let at = start; at <= month; at = addMonths(at, 1)) {
-    budget += allowanceAt(at)
-    months += 1
-  }
-  // La plus longue période fait deux ans : au-delà, plus rien ne viendra.
-  const renewal = Array.from({ length: 24 }, (_, index) => addMonths(month, index + 1)).find((at) => at >= start && allowanceAt(at) > 0)
-  const spent = sum(paid.filter((t) => t.date.slice(0, 7) >= start && t.date.slice(0, 7) <= month).map((t) => amountIn(t, categoryId)))
-  return { months: Math.max(1, months), spent, budget, renewal }
+export function judgedOverYear(state: State, categoryId: string, version: BudgetVersion | undefined, month: Month) {
+  const year = Number(month.slice(0, 4))
+  const paid = (from: Month, to: Month) => sum(state.transactions.filter((t) => t.date.slice(0, 7) >= from && t.date.slice(0, 7) <= to).map((t) => amountIn(t, categoryId)))
+  const { annual, biennial } = version ? yearlyAmount(version.amount, month) : { annual: 0, biennial: 0 }
+  const used = biennial > 0 ? Math.min(biennial, Math.max(0, paid(`${year - 1}-01`, `${year - 1}-12`) - annual)) : 0
+  return { months: 12, spent: paid(`${year}-01`, month), budget: annual + biennial - used }
 }
 
 /**
@@ -465,7 +434,7 @@ function judgedOverLife(state: State, categoryId: string, month: Month) {
  *
  * Deux mondes. Le COURANT se juge au mois. L'ÉPARGNE — les catégories à épargner, les dépenses
  * qui tombent une fois l'an — se met de côté chaque mois par un virement vers le compte épargne,
- * qui se compare au « à épargner » du mois ; ses paiements, eux, se jugent sur l'année glissante,
+ * qui se compare au « à épargner » du mois ; ses paiements, eux, se jugent sur l'année civile,
  * et n'entrent pas dans le dépensé du mois : le mois où tombe la taxe foncière n'est pas en
  * dépassement pour autant.
  */
@@ -503,10 +472,10 @@ export function spendingSummary(state: State, month: Month, scope: Scope = null)
           ? judgedAgainstProject(state, category.id, project, month)
           : life
             ? judgedOverLife(state, category.id, budgetMonth)
-            : judgedAsEnvelope(state, category.id, month, scope)
+            : judgedOverYear(state, category.id, judged, month)
         // Sur sa durée, chaque mensualité arrondie au centime peut manquer d'un centime au total.
         const slack = OVER + (life ? 0.01 * months : 0)
-        lines.push({ category, budget, spent, transactions: own, year: { spent: yearSpent, budget: yearBudget, months }, over: yearSpent > yearBudget + slack })
+        lines.push({ category, budget, spent, transactions: own, year: { spent: yearSpent, budget: yearBudget }, over: yearSpent > yearBudget + slack })
       } else {
         lines.push({ category, budget, spent, transactions: own, over: spent > budget + OVER })
       }

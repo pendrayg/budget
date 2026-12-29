@@ -1,6 +1,6 @@
 import { addCategory, budgetAt, editCategory, upsertVersion, versionsOf } from './budget'
 import { addMonths, monthsBetween } from './month'
-import { savedFor } from './savings'
+import { openingShare, savedFor } from './savings'
 import { inScope, scopePrefix } from './scope'
 import { amountIn } from './spending'
 import type { Amount, BudgetGroup, BudgetVersion, CategoryIcon, Month, Project, ProjectItem, State } from './types'
@@ -35,9 +35,14 @@ export function projectTotal(project: Project): number {
 
 const cents = (value: number) => Math.round(value * 100) / 100
 
-/** La mensualité qui mène le reste à la cible : le mois `from` et la cible compris. */
-export function projectMonthly(total: number, saved: number, from: Month, target: Month): number {
-  return cents(Math.max(0, total - saved) / Math.max(1, monthsBetween(from, target)))
+/**
+ * La mensualité qui mène le reste à la cible : le mois `from` et la cible compris. `sent` est la
+ * part du virement de `from` déjà dans `saved` (un solde saisi après lui) : elle ne se répartit pas
+ * une seconde fois. S'il n'y a plus d'autre mois, le reste est dû en entier.
+ */
+export function projectMonthly(total: number, saved: number, from: Month, target: Month, sent = 0): number {
+  const months = monthsBetween(from, target)
+  return cents(Math.max(0, total - saved) / Math.max(1, months - (months > 1 ? sent : 0)))
 }
 
 /**
@@ -128,7 +133,7 @@ export function syncProjectBudget(state: State, projectId: string, month: Month,
   const from = savingStart(project, month)
   if (!project.target || project.target < from) return upsertVersion(next, version(id, month, group, { kind: 'none' }, now))
   if (from > month) next = upsertVersion(next, version(id, month, group, { kind: 'none' }, now))
-  const monthly = projectMonthly(projectTotal(project), projectSaved(state, project, addMonths(month, -1)), from, project.target)
+  const monthly = projectMonthly(projectTotal(project), projectSaved(state, project, addMonths(month, -1)), from, project.target, openingShare(state, id, from))
   next = upsertVersion(next, version(id, from, group, { kind: 'monthly', value: monthly }, now))
   return upsertVersion(next, version(id, addMonths(project.target, 1), group, { kind: 'none' }, now))
 }

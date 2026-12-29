@@ -2,7 +2,7 @@ import { judgedMonths } from './amount'
 import { budgetAt, versionMonthly, versionsOf } from './budget'
 import { addMonths } from './month'
 import { categoryScope, type Scope } from './scope'
-import { amountIn, judgedAsEnvelope, spendingMonths, spendingSummary } from './spending'
+import { amountIn, judgedOverYear, spendingMonths, spendingSummary } from './spending'
 import type { Category, Month, State } from './types'
 
 /**
@@ -23,17 +23,20 @@ const cents = (value: number) => Math.round(value * 100) / 100 || 0
 /** L'état est immuable : ce qu'on calcule d'un mois vaut tant que l'état est le même. */
 const shareCache = new WeakMap<State, Map<string, number>>()
 
-/** La part du « à épargner » d'un mois réellement virée vers l'épargne, de 0 à 1 ; 0 si le mois n'est pas importé. */
-export function fundedShare(state: State, month: Month, scope: Scope): number {
+/**
+ * La part du « à épargner » d'un mois réellement virée vers l'épargne, de 0 à 1 ; 0 si le mois n'est
+ * pas importé. `after` et `until` la bornent à un jour : les virements d'après lui, ou jusqu'à lui.
+ */
+export function fundedShare(state: State, month: Month, scope: Scope, { after = '', until = '9999' }: { after?: string; until?: string } = {}): number {
   let shares = shareCache.get(state)
   if (!shares) shareCache.set(state, (shares = new Map()))
-  const key = `${month}|${scope ?? ''}`
+  const key = `${month}|${scope ?? ''}|${after}|${until}`
   const known = shares.get(key)
   if (known !== undefined) return known
   let share = 0
   if (spendingMonths(state, scope).includes(month)) {
     const { transfers, toSave } = spendingSummary(state, month, scope).savings
-    const sent = transfers.reduce((sum, t) => sum + Math.max(0, t.amount), 0)
+    const sent = transfers.filter((t) => t.date > after && t.date <= until).reduce((sum, t) => sum + Math.max(0, t.amount), 0)
     share = toSave > 0 ? Math.min(1, sent / toSave) : 0
   }
   shares.set(key, share)
@@ -47,22 +50,22 @@ function savedAt(state: State, categoryId: string, month: Month): boolean {
   return state.groups.find((group) => group.id === version.groupId)?.save ?? version.save
 }
 
-/** Les versements d'une dépense, de `from` à `upTo` compris. */
-function contributed(state: State, categoryId: string, from: Month, upTo: Month): number {
+/** Les versements d'une dépense, de `from` à `upTo` compris ; les virements jusqu'au jour `after` n'y sont pas. */
+function contributed(state: State, categoryId: string, from: Month, upTo: Month, after?: string): number {
   const scope = categoryScope(state, categoryId)
   let total = 0
   for (let month = from; month <= upTo; month = addMonths(month, 1)) {
     const version = budgetAt(state, categoryId, month)
     const monthly = version && savedAt(state, categoryId, month) ? versionMonthly(version, month) : 0
-    if (monthly > 0) total += monthly * fundedShare(state, month, scope)
+    if (monthly > 0) total += monthly * fundedShare(state, month, scope, { after })
   }
   return total
 }
 
-/** Le solde de départ d'une dépense, s'il est déjà connu à la fin de `upTo` : il vaut au 1er de son mois. */
+/** Le solde de départ d'une dépense, s'il vaut pour la fin de `upTo` : saisi ce mois-là, avant, ou le mois d'après. */
 function openingAt(state: State, categoryId: string, upTo: Month) {
   const opening = state.categories.find((category) => category.id === categoryId)?.opening
-  return opening && opening.month <= addMonths(upTo, 1) ? opening : undefined
+  return opening && opening.date.slice(0, 7) <= addMonths(upTo, 1) ? opening : undefined
 }
 
 /**
@@ -72,8 +75,8 @@ function openingAt(state: State, categoryId: string, upTo: Month) {
 export function savedFor(state: State, categoryId: string, upTo: Month): number {
   const opening = openingAt(state, categoryId, upTo)
   if (opening) {
-    const before = state.transactions.filter((t) => t.date.slice(0, 7) < opening.month).reduce((sum, t) => sum + amountIn(t, categoryId), 0)
-    return opening.amount + before + contributed(state, categoryId, opening.month, upTo)
+    const before = state.transactions.filter((t) => t.date <= opening.date).reduce((sum, t) => sum + amountIn(t, categoryId), 0)
+    return opening.amount + before + contributed(state, categoryId, opening.date.slice(0, 7), upTo, opening.date)
   }
   const first = versionsOf(state, categoryId)[0]
   return first ? contributed(state, categoryId, first.from, upTo) : 0
@@ -82,19 +85,25 @@ export function savedFor(state: State, categoryId: string, upTo: Month): number 
 /** Ce qu'une dépense a sur l'épargne à la fin de `upTo` : départ, plus versements, moins payé. Négatif, on a payé plus que mis de côté. */
 export function available(state: State, categoryId: string, upTo: Month): number {
   const opening = openingAt(state, categoryId, upTo)
-  const from = opening?.month ?? versionsOf(state, categoryId)[0]?.from
+  const from = opening?.date.slice(0, 7) ?? versionsOf(state, categoryId)[0]?.from
   if (!from) return 0
   const paid = state.transactions
-    .filter((t) => t.date.slice(0, 7) >= from && t.date.slice(0, 7) <= upTo && savedAt(state, categoryId, t.date.slice(0, 7)))
+    .filter((t) => (opening ? t.date > opening.date : t.date.slice(0, 7) >= from) && t.date.slice(0, 7) <= upTo && savedAt(state, categoryId, t.date.slice(0, 7)))
     .reduce((sum, t) => sum + amountIn(t, categoryId), 0)
-  return cents((opening?.amount ?? 0) + contributed(state, categoryId, from, upTo) - paid)
+  return cents((opening?.amount ?? 0) + contributed(state, categoryId, from, upTo, opening?.date) - paid)
+}
+
+/** La part du virement de `month` déjà comprise dans le solde de départ d'une dépense, saisi ce mois-là. */
+export function openingShare(state: State, categoryId: string, month: Month): number {
+  const opening = openingAt(state, categoryId, month)
+  return opening?.date.startsWith(month) ? fundedShare(state, month, categoryScope(state, categoryId), { until: opening.date }) : 0
 }
 
 export interface Envelope {
   category: Category
   available: number
-  /** Une dépense périodique : ce qu'il reste à payer de son budget (négatif, dépassé), et le dernier mois de la période. */
-  period?: { left: number; until: Month }
+  /** Une dépense périodique : ce qu'il reste à dépenser de son budget de l'année ; négatif, dépassé. */
+  left?: number
 }
 
 /** Les enveloppes d'un budget : ses dépenses à épargner de ce mois-ci, hors projets, par nom. */
@@ -106,8 +115,8 @@ export function envelopes(state: State, scope: Scope, month: Month): Envelope[] 
       if (!version || version.amount.kind === 'none' || projects.has(category.id) || !savedAt(state, category.id, month) || categoryScope(state, category.id) !== scope) return []
       const envelope = { category, available: available(state, category.id, month) }
       if (judgedMonths(version.amount) === null) return [envelope]
-      const { spent, budget, renewal } = judgedAsEnvelope(state, category.id, month, scope)
-      return [{ ...envelope, ...(renewal ? { period: { left: cents(budget - spent), until: addMonths(renewal, -1) } } : {}) }]
+      const { spent, budget } = judgedOverYear(state, category.id, version, month)
+      return [{ ...envelope, left: cents(budget - spent) }]
     })
     .sort((a, b) => a.category.name.localeCompare(b.category.name, 'fr'))
 }

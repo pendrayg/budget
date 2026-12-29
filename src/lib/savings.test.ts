@@ -29,19 +29,29 @@ const send = (state: State, month: string, ratio = 1) => pay(state, `${month}-10
 const gifts = (state: State, month: string) => envelopes(state, null, month).find((envelope) => envelope.category.id === 'cadeaux')
 
 describe('enveloppes', () => {
-  it('dit ce qui est disponible, et ce qu’il reste à dépenser d’ici la fin de la période', () => {
+  it('dit ce qui est disponible, et ce qu’il reste à dépenser dans l’année', () => {
     let state = ['2026-10', '2026-11', '2026-12'].reduce((s, month) => send(s, month), withGifts())
     state = pay(state, '2026-12-20', 50, { categoryId: 'cadeaux' })
-    expect(gifts(state, '2026-12')).toMatchObject({ available: 55, period: { left: 370, until: '2027-09' } })
+    expect(gifts(state, '2026-12')).toMatchObject({ available: 55, left: 370 })
+    // Au 1er janvier, le budget de l'année repart ; l'argent de côté reste.
+    expect(gifts(state, '2027-01')).toMatchObject({ available: 55, left: 420 })
   })
 
   it('part du solde saisi : ce qui a été versé ou payé avant n’y change rien', () => {
     let state = pay(send(withGifts(), '2026-10'), '2026-10-20', 300, { categoryId: 'cadeaux' })
     expect(available(state, 'cadeaux', '2026-10')).toBe(-265)
-    state = send(setOpening(state, 'cadeaux', { amount: 200, month: '2026-11' }, T), '2026-11')
+    state = send(setOpening(state, 'cadeaux', { amount: 200, date: '2026-10-31' }, T), '2026-11')
     expect(available(state, 'cadeaux', '2026-11')).toBe(235)
-    // Le solde du 1er novembre est celui de la fin d'octobre.
     expect(available(state, 'cadeaux', '2026-10')).toBe(200)
+  })
+
+  it('un solde saisi en cours de mois contient déjà le virement et les paiements passés', () => {
+    let state = pay(send(withGifts(), '2026-10'), '2026-10-12', 20, { categoryId: 'cadeaux' })
+    state = setOpening(state, 'cadeaux', { amount: 90, date: '2026-10-15' }, T)
+    expect(available(state, 'cadeaux', '2026-10')).toBe(90)
+    expect(available(pay(state, '2026-10-20', 25, { categoryId: 'cadeaux' }), 'cadeaux', '2026-10')).toBe(65)
+    // Saisi avant le virement du 10, il ne le contient pas.
+    expect(available(setOpening(state, 'cadeaux', { amount: 90, date: '2026-10-05' }, T), 'cadeaux', '2026-10')).toBe(105)
   })
 
   it('ne compte que la part vraiment virée, et rien un mois sans relevé', () => {
@@ -63,9 +73,9 @@ describe('enveloppes', () => {
     expect(gifts(state, '2026-11')?.available).toBe(35)
   })
 
-  it('sans période, une dépense au mois ne dit que son disponible', () => {
+  it('une dépense au mois ne dit que son disponible', () => {
     const state = upsertVersion(withGifts(), version({ kind: 'monthly', value: 35 }))
-    expect(gifts(state, '2026-10')?.period).toBeUndefined()
+    expect(gifts(state, '2026-10')?.left).toBeUndefined()
   })
 })
 
@@ -88,10 +98,17 @@ describe('projets et total', () => {
   })
 
   it('ce qui est déjà de côté pour un projet compte dans son épargne, et baisse sa mensualité', () => {
-    let state = setOpening(budgetExpenseTotal(seedState(), ski, '2026-10', T), 'ski', { amount: 200, month: '2026-10' }, T)
+    let state = setOpening(budgetExpenseTotal(seedState(), ski, '2026-10', T), 'ski', { amount: 200, date: '2026-09-30' }, T)
     expect(projectSaved(state, project(state, 'ski'), '2026-09')).toBe(200)
     state = budgetExpenseTotal(state, ski, '2026-10', T)
     expect(state.budgets.find((v) => v.categoryId === 'ski' && v.from === '2026-10')?.amount).toEqual({ kind: 'monthly', value: 50 })
+  })
+
+  it('un solde saisi après le virement du mois répartit le reste sur les mois suivants', () => {
+    let state = send(budgetExpenseTotal(seedState(), ski, '2026-10', T), '2026-10')
+    state = budgetExpenseTotal(setOpening(state, 'ski', { amount: 100, date: '2026-10-29' }, T), ski, '2026-10', T)
+    // 300 € sur novembre, décembre et janvier : la mensualité ne bouge pas.
+    expect(state.budgets.find((v) => v.categoryId === 'ski' && v.from === '2026-10')?.amount).toEqual({ kind: 'monthly', value: 100 })
   })
 
   it('va d’envie à en cours, puis à terminé', () => {
@@ -104,11 +121,13 @@ describe('projets et total', () => {
 })
 
 it('le solde de départ se garde : export, import, fusion ; mal formé, il s’oublie', () => {
-  const opening = { amount: 200, month: '2026-11' }
+  const opening = { amount: 200, date: '2026-11-02' }
   const state = setOpening(withGifts(), 'cadeaux', opening, '2026-11-02T08:00:00.000Z')
   const of = (s: State | null | undefined) => s?.categories.find((c) => c.id === 'cadeaux')?.opening
   expect(of(parseImport(exportPayload(state)))).toEqual(opening)
   expect(of(mergeStates(withGifts(), state))).toEqual(opening)
-  expect(of(sanitizeState({ ...state, categories: state.categories.map((c) => (c.id === 'cadeaux' ? { ...c, opening: { amount: 'x', month: '2026-11' } } : c)) }))).toBeUndefined()
+  expect(of(sanitizeState({ ...state, categories: state.categories.map((c) => (c.id === 'cadeaux' ? { ...c, opening: { amount: 'x', date: '2026-11-02' } } : c)) }))).toBeUndefined()
+  // Le premier format, « au 1er » d'un mois : le solde de la veille au soir.
+  expect(of(sanitizeState({ ...state, categories: state.categories.map((c) => (c.id === 'cadeaux' ? { ...c, opening: { amount: 200, month: '2026-11' } } : c)) }))).toEqual({ amount: 200, date: '2026-10-31' })
   expect(setOpening(state, 'cadeaux', { ...opening }, T)).toBe(state)
 })

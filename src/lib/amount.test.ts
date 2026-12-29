@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeAmount, judgedMonths, monthlyAmount, periodAllowance } from './amount'
+import { describeAmount, judgedMonths, monthlyAmount, yearlyAmount } from './amount'
 
 describe('monthlyAmount', () => {
   it('ramène chaque périodicité au mois', () => {
@@ -80,11 +80,15 @@ describe('jours choisis dans un calendrier', () => {
   })
 })
 
-describe('enveloppe d’une dépense à épargner', () => {
-  it('reçoit le montant de chaque item au début de chacune de ses périodes', () => {
-    const coiffeur = { kind: 'items' as const, items: [{ label: 'Coupe', amount: 22, period: 'quarterly' as const }, { label: 'Couleur', amount: 140, period: 'semiannual' as const }] }
-    expect([0, 1, 2, 3, 4, 5, 6].map((index) => periodAllowance(coiffeur, index, '2026-10'))).toEqual([162, 0, 0, 22, 0, 0, 162])
-    expect(periodAllowance({ kind: 'annual', value: 1200 }, 12, '2026-10')).toBe(1200)
-    expect(periodAllowance({ kind: 'monthly', value: 50 }, 3, '2026-10')).toBe(50)
+describe('budget de l’année d’une dépense périodique', () => {
+  it('ramène tout rythme à l’année ; les montants sur 2 ans à part, en entier', () => {
+    const items = [
+      { label: 'Coupe', amount: 22, period: 'quarterly' as const },
+      { label: 'Couleur', amount: 140, period: 'semiannual' as const },
+      { label: 'Contrôle', amount: 96, period: 'biennial' as const },
+    ]
+    expect(yearlyAmount({ kind: 'items', items }, '2026-10')).toEqual({ annual: 368, biennial: 96 })
+    expect(yearlyAmount({ kind: 'semiannual', value: 120 }, '2026-10')).toEqual({ annual: 240, biennial: 0 })
+    expect(yearlyAmount({ kind: 'biennial', value: 960 }, '2026-10')).toEqual({ annual: 0, biennial: 960 })
   })
 })

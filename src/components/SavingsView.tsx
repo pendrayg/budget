@@ -20,11 +20,11 @@ function Available({ amount }: { amount: number }) {
   return <span className={`numeric${amount < 0 ? ' spend-over' : ''}`}>{formatEuro(amount)}</span>
 }
 
-/** Sous le nom d'une enveloppe : ce qu'il reste à payer de sa période, et jusqu'à quand. */
-function envelopeHint({ period }: Envelope): string | undefined {
-  if (!period) return undefined
-  const until = monthLabel(period.until).toLowerCase()
-  return period.left < 0 ? `Dépassée de ${formatEuro(-period.left)}, jusqu’à fin ${until}` : `${formatEuro(period.left)} à dépenser d’ici fin ${until}`
+/** Sous le nom d'une enveloppe : ce qu'il reste à dépenser de son budget de l'année. */
+function envelopeHint({ left }: Envelope, month: Month): string | undefined {
+  if (left === undefined) return undefined
+  const year = month.slice(0, 4)
+  return left < 0 ? `Dépassée de ${formatEuro(-left)} en ${year}` : `${formatEuro(left)} à dépenser en ${year}`
 }
 
 /** Sous le nom d'une envie : ses dates, sinon ses lignes. */
@@ -54,7 +54,7 @@ function ProjectProgress({ state, project, month }: { state: State; project: Pro
 
 /**
  * La feuille ÉPARGNE d'un budget : ce qui est de côté, et pour quoi. Les ENVELOPPES, des charges qui
- * reviennent : ce qu'elles ont, et ce qu'il reste à payer d'ici leur renouvellement. Les PROJETS au
+ * reviennent : ce qu'elles ont, et ce qu'il reste à dépenser dans l'année. Les PROJETS au
  * budget, qui mènent un total à une date. Les ENVIES, les projets qui n'y sont pas. Les projets
  * TERMINÉS, repliés. Une ligne se déplie sur son formulaire : celui de la dépense, le même que dans
  * le Budget, ou celui du projet pour une envie.
@@ -140,7 +140,7 @@ export default function SavingsView({ state, scope, update }: { state: State; sc
                   {pot.category.name}
                 </>,
                 <Available amount={pot.available} />,
-                envelopeHint(pot),
+                envelopeHint(pot, month),
                 expenseForm(pot.category.id, pot.category.id),
               ),
             )}

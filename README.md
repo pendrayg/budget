@@ -193,7 +193,7 @@ au budget (en vert en deçà, en rouge au-delà, « = » pile dessus), juste des
 l'épargne** — ce qui a été payé du compte ce mois-ci pour les dépenses à épargner (net de leurs
 remboursements), dépense par dépense : ce qu'il faut rapatrier de l'épargne —, puis chaque **dépense qui a eu
 des opérations ce mois-ci**, par ordre alphabétique, et son écart — au mois pour une courante
-(« Courses +340,76 € » en rouge), en enveloppe sur sa période pour une à épargner —, puis les imprévus. Viennent ensuite les opérations, en **simple liste**, une par ligne (un libellé
+(« Courses +340,76 € » en rouge), sur l'année civile pour une à épargner —, puis les imprévus. Viennent ensuite les opérations, en **simple liste**, une par ligne (un libellé
 trop long se coupe d'une ellipse), la plus récente en haut — celles du compte, et celles d'autres comptes rangées dans une dépense de ce
 budget —, sans regroupement par catégorie. Une opération **à ranger** est en **rouge** ; un
 **imprévu** a son montant en rouge, en **vert** si c'est un crédit (un crédit s'écrit « +30,00 € »).
@@ -237,13 +237,11 @@ faut **mettre de côté chaque mois** (et la part de chacun), à virer sur le co
 comme le reste — à cette somme. Le paiement annuel, lui, sort du compte commun le mois où il tombe :
 il compte dans ce qui **sort du compte** ce mois-là, net de ce qu'on rapatrie de l'épargne pour
 lui (un virement reçu rangé dans la dépense, ou en « Versement épargne »), et se juge en
-**enveloppe, par sa période** : chacune de ses périodes (trois mois, six, douze, vingt-quatre ;
-chaque item à son rythme) y apporte son montant, chaque paiement en retire, et elle dépasse quand
-l'enveloppe passe sous zéro. Un trajet semestriel de 120 € : 140 € puis 120 € le semestre suivant
-dépassent de 20 € — le dépassement reste —, un troisième trajet dans l'année dépasse. L'enveloppe
-part de la première version de la dépense, ou du premier relevé du compte s'il est plus tard (avant,
-on ne sait pas ce qui a été payé) ; ses périodes repartent quand la dépense change de rythme (de
-50 € par mois à des items trimestriels), pas pour un simple changement de montant. La dépense d'un **projet** dépend de
+**enveloppe, sur l'année civile** : son budget de l'année entière, quel que soit son rythme et peu
+importe quand on paie, face à ce qui est payé depuis le 1er janvier. Un trajet semestriel de 120 €
+vaut 240 € par an : deux trajets d'affilée ne dépassent pas, un troisième dans l'année, si. Tout
+repart au 1er janvier, un dépassement ne se reporte pas. Un montant **sur 2 ans** est disponible en
+entier, moins ce qu'il a déjà servi l'année d'avant (ce qui a été payé au-delà de la part annuelle). La dépense d'un **projet** dépend de
 son **paiement** (choisi dans le projet) : **à l'échéance** (des vacances : on met de côté, on paie
 en partant), elle se juge sur le total du projet, sans « non dépensé » avant la cible — elle ne
 dépasse que si l'on a payé plus que le total, et à la cible le reste non payé est une économie ;
@@ -314,7 +312,7 @@ La feuille `Épargne` dit ce qui est **de côté**, et pour quoi, pour le foyer 
 sortes de dépenses y vivent, avec le même moteur (`src/lib/savings.ts`) :
 - les **enveloppes**, des charges qui reviennent (le coiffeur, les cadeaux, la taxe foncière) :
   toute dépense d'une catégorie à épargner qui n'est pas un projet. À droite, son **disponible** ;
-  dessous, ce qu'il **reste à dépenser** de sa période, le même jugement que le récap du mois ;
+  dessous, ce qu'il **reste à dépenser** dans l'année, le même jugement que le récap du mois ;
 - les **projets**, qui mènent un total à une date : en cours, puis les **envies** (pas au budget),
   puis les terminés, repliés.
 
@@ -322,7 +320,8 @@ Le disponible est le solde de départ, plus les versements, moins le payé. Un v
 mensualité d'un mois importé, au prorata de ce qui a été viré vers l'épargne (plafonné à 100 %).
 Un retour d'argent de l'épargne (« Versement épargne » négatif) n'y compte pas : le paiement qu'il
 couvre est déjà retiré de son enveloppe. Le solde de départ se saisit une fois, dans le formulaire
-de la dépense : **Déjà de côté**, au 1er d'un mois ; ce qui est d'avant ne compte plus. Le total,
+de la dépense : **Déjà de côté**, ce qu'il y a dessus ce jour-là ; l'app retient la date, et ne
+compte que les virements et les paiements d'après. Le total,
 en tête, se compare au compte épargne. Un projet payé chaque mois sur le compte courant montre ce
 qui est payé, et ne compte pas dans ce total.
 

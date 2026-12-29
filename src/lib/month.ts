@@ -9,6 +9,17 @@ export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 
 export const TIME_ZONE = 'Europe/Paris'
 
+/** Aujourd'hui, `AAAA-MM-JJ`, à la même heure que `currentMonth`. */
+export function today(now: Date = new Date()): string {
+  // Le format suédois est celui des dates ISO.
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: TIME_ZONE }).format(now)
+}
+
+/** « 29 décembre 2026 ». */
+export function dayLabel(date: string): string {
+  return `${Number(date.slice(8))} ${monthLabel(date.slice(0, 7)).toLowerCase()}`
+}
+
 export function isMonth(value: unknown): value is Month {
   return typeof value === 'string' && MONTH_RE.test(value)
 }
