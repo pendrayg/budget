@@ -3,7 +3,7 @@ import { addCategory, setOpening, upsertVersion } from './budget'
 import { seedState } from './fixtures'
 import { mergeStates } from './merge'
 import { budgetExpenseTotal, projectSaved, projectStage } from './projects'
-import { available, envelopes, projectAvailable, savingsTotal } from './savings'
+import { available, envelopes, gaugeOf, projectAvailable, savingsTotal } from './savings'
 import { importStatement, placeTransaction, spendingSummary, type Placement } from './spending'
 import { exportPayload, parseImport, sanitizeState } from './state'
 import type { Amount, BudgetVersion, State } from './types'
@@ -32,9 +32,9 @@ describe('enveloppes', () => {
   it('dit ce qui est disponible, et ce qu’il reste à dépenser dans l’année', () => {
     let state = ['2026-10', '2026-11', '2026-12'].reduce((s, month) => send(s, month), withGifts())
     state = pay(state, '2026-12-20', 50, { categoryId: 'cadeaux' })
-    expect(gifts(state, '2026-12')).toMatchObject({ available: 55, left: 370 })
+    expect(gifts(state, '2026-12')).toMatchObject({ available: 55, year: { spent: 50, budget: 420 } })
     // Au 1er janvier, le budget de l'année repart ; l'argent de côté reste.
-    expect(gifts(state, '2027-01')).toMatchObject({ available: 55, left: 420 })
+    expect(gifts(state, '2027-01')).toMatchObject({ available: 55, year: { spent: 0, budget: 420 } })
   })
 
   it('part du solde saisi : ce qui a été versé ou payé avant n’y change rien', () => {
@@ -75,7 +75,25 @@ describe('enveloppes', () => {
 
   it('une dépense au mois ne dit que son disponible', () => {
     const state = upsertVersion(withGifts(), version({ kind: 'monthly', value: 35 }))
-    expect(gifts(state, '2026-10')?.left).toBeUndefined()
+    expect(gifts(state, '2026-10')?.year).toBeUndefined()
+  })
+})
+
+describe('jauge d’une enveloppe', () => {
+  const gauge = (available: number, spent: number, budget: number) => gaugeOf({ available, year: { spent, budget } })
+
+  it('montre le payé, puis ce qui est de côté', () => {
+    expect(gauge(100, 50, 200)).toEqual({ paid: 0.25, aside: 0.5, over: false })
+    // Un disponible négatif ne montre que le payé ; trop de côté s'arrête au bout.
+    expect(gauge(-30, 50, 200)).toEqual({ paid: 0.25, aside: 0, over: false })
+    expect(gauge(900, 50, 200)).toEqual({ paid: 0.25, aside: 0.75, over: false })
+  })
+
+  it('est pleine et rouge dépassée ; vide sans budget cette année', () => {
+    expect(gauge(100, 220, 200)).toEqual({ paid: 1, aside: 0, over: true })
+    expect(gauge(100, 0, 0)).toEqual({ paid: 0, aside: 0, over: false })
+    expect(gauge(100, 10, 0)?.over).toBe(true)
+    expect(gaugeOf({ available: 100 })).toBeUndefined()
   })
 })
 

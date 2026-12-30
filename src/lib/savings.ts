@@ -102,8 +102,21 @@ export function openingShare(state: State, categoryId: string, month: Month): nu
 export interface Envelope {
   category: Category
   available: number
-  /** Une dépense périodique : ce qu'il reste à dépenser de son budget de l'année ; négatif, dépassé. */
-  left?: number
+  /** Une dépense périodique : ce qui est payé depuis janvier, face à son budget de l'année. */
+  year?: { spent: number; budget: number }
+}
+
+/**
+ * La jauge d'une enveloppe, en parts (0 à 1) de son budget de l'année : le payé, puis ce qui est de
+ * côté pour payer la suite ; le vide est encore à épargner. Budget dépassé, elle est pleine (`over`).
+ */
+export function gaugeOf({ available, year }: Pick<Envelope, 'available' | 'year'>): { paid: number; aside: number; over: boolean } | undefined {
+  if (!year) return undefined
+  const { spent, budget } = year
+  if (spent > budget + 0.005) return { paid: 1, aside: 0, over: true }
+  if (budget <= 0) return { paid: 0, aside: 0, over: false }
+  const paid = Math.max(0, spent / budget)
+  return { paid, aside: Math.min(1 - paid, Math.max(0, available / budget)), over: false }
 }
 
 /** Les enveloppes d'un budget : ses dépenses à épargner de ce mois-ci, hors projets, par nom. */
@@ -116,7 +129,7 @@ export function envelopes(state: State, scope: Scope, month: Month): Envelope[] 
       const envelope = { category, available: available(state, category.id, month) }
       if (judgedMonths(version.amount) === null) return [envelope]
       const { spent, budget } = judgedOverYear(state, category.id, version, month)
-      return [{ ...envelope, left: cents(budget - spent) }]
+      return [{ ...envelope, year: { spent: cents(spent), budget: cents(budget) } }]
     })
     .sort((a, b) => a.category.name.localeCompare(b.category.name, 'fr'))
 }

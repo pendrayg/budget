@@ -658,19 +658,27 @@ body,
   gap: 6px;
 }
 
-.project-progress {
-  display: block;
+.gauge {
+  display: flex;
+  gap: 2px;
   height: 6px;
   border-radius: 3px;
   background: var(--color-border);
   overflow: hidden;
 }
 
-.project-progress > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
+/* Payé : réglé, en gris — neutre, celui du DS tire sur le bleu de l'épargne. De côté : prêt à payer
+   la suite, en couleur. */
+.gauge-paid {
+  background: #85888b;
+}
+
+.gauge-aside {
   background: var(--color-primary);
+}
+
+.gauge-over .gauge-paid {
+  background: var(--color-danger);
 }
 
 .project-saving .ds-button {
@@ -1304,7 +1312,7 @@ body,
 }
 
 /* L'avancée d'un projet est une donnée, pas un état : ambre, comme les graphiques. */
-:root[data-ds='star-wars'] .project-progress > span {
+:root[data-ds='star-wars'] .gauge-aside {
   background: var(--chart-ink);
 }
 

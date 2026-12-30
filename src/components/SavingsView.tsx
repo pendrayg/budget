@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { formatEuro, formatPercent } from '../lib/format'
 import { currentMonth, monthLabel } from '../lib/month'
 import { projectSaved, projectStage, projectTotal, type ProjectStage } from '../lib/projects'
-import { envelopes, projectAvailable, savingsTotal, type Envelope } from '../lib/savings'
+import { envelopes, gaugeOf, projectAvailable, savingsTotal, type Envelope } from '../lib/savings'
 import { inScope, type Scope } from '../lib/scope'
 import { sortedGroups } from '../lib/summary'
 import type { Month, Project, State } from '../lib/types'
@@ -20,11 +20,28 @@ function Available({ amount }: { amount: number }) {
   return <span className={`numeric${amount < 0 ? ' spend-over' : ''}`}>{formatEuro(amount)}</span>
 }
 
-/** Sous le nom d'une enveloppe : ce qu'il reste à dépenser de son budget de l'année. */
-function envelopeHint({ left }: Envelope, month: Month): string | undefined {
-  if (left === undefined) return undefined
+/** Une jauge : en gris ce qui est payé, puis en couleur ce qui est de côté ; toute rouge, dépassée. Le texte dessous dit les mêmes chiffres. */
+function Gauge({ label, paid = 0, aside = 0, over = false }: { label: string; paid?: number; aside?: number; over?: boolean }) {
+  return (
+    <span className={`gauge${over ? ' gauge-over' : ''}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((paid + aside) * 100)}>
+      {paid > 0 && <span className="gauge-paid" style={{ width: `${paid * 100}%` }} />}
+      {aside > 0 && <span className="gauge-aside" style={{ width: `${aside * 100}%` }} />}
+    </span>
+  )
+}
+
+/** Sous le nom d'une enveloppe : sa jauge, le payé de l'année, et ce qu'il reste à dépenser. */
+function EnvelopeHint({ envelope, month }: { envelope: Envelope; month: Month }) {
+  const gauge = gaugeOf(envelope)
+  if (!gauge || !envelope.year) return null
+  const { spent, budget } = envelope.year
   const year = month.slice(0, 4)
-  return left < 0 ? `Dépassée de ${formatEuro(-left)} en ${year}` : `${formatEuro(left)} à dépenser en ${year}`
+  return (
+    <span className="project-hint">
+      <Gauge label={gauge.over ? 'Dépassée' : 'Payé et de côté'} {...gauge} />
+      <span>{`${formatEuro(spent)} payés · ${gauge.over ? `dépassée de ${formatEuro(spent - budget)}` : `${formatEuro(budget - spent)} à dépenser`} en ${year}`}</span>
+    </span>
+  )
 }
 
 /** Sous le nom d'une envie : ses dates, sinon ses lignes. */
@@ -44,9 +61,7 @@ function ProjectProgress({ state, project, month }: { state: State; project: Pro
   const target = project.target ? `${monthly ? 'jusqu’en' : 'pour'} ${monthLabel(project.target).toLowerCase()}` : null
   return (
     <span className="project-hint">
-      <span className="project-progress" role="progressbar" aria-label={monthly ? 'Payé' : 'Épargné'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio * 100)}>
-        <span style={{ width: `${ratio * 100}%` }} />
-      </span>
+      {monthly ? <Gauge label="Payé" paid={ratio} /> : <Gauge label="Épargné" aside={ratio} />}
       <span>{[`${formatEuro(saved)} ${monthly ? 'payés' : 'épargnés'} sur ${formatEuro(total)} (${formatPercent(ratio)})`, start, target].filter(Boolean).join(' · ')}</span>
     </span>
   )
@@ -140,7 +155,7 @@ export default function SavingsView({ state, scope, update }: { state: State; sc
                   {pot.category.name}
                 </>,
                 <Available amount={pot.available} />,
-                envelopeHint(pot, month),
+                pot.year && <EnvelopeHint envelope={pot} month={month} />,
                 expenseForm(pot.category.id, pot.category.id),
               ),
             )}

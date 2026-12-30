@@ -311,7 +311,9 @@ deux comptes y fait deux jeux d'opérations distincts.
 La feuille `Épargne` dit ce qui est **de côté**, et pour quoi, pour le foyer ou une personne. Deux
 sortes de dépenses y vivent, avec le même moteur (`src/lib/savings.ts`) :
 - les **enveloppes**, des charges qui reviennent (le coiffeur, les cadeaux, la taxe foncière) :
-  toute dépense d'une catégorie à épargner qui n'est pas un projet. À droite, son **disponible** ;
+  toute dépense d'une catégorie à épargner qui n'est pas un projet. Une **jauge** montre son
+  budget de l'année : en gris le payé, en couleur ce qui est de côté, vide ce qui est encore à
+  épargner, toute rouge si elle dépasse. À droite, son **disponible** ;
   dessous, ce qu'il **reste à dépenser** dans l'année, le même jugement que le récap du mois ;
 - les **projets**, qui mènent un total à une date : en cours, puis les **envies** (pas au budget),
   puis les terminés, repliés.
